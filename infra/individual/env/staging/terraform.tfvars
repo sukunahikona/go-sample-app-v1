@@ -1,0 +1,37 @@
+# 全リソース共通。common と同じ値にする。
+base = {
+  project_id  = "go-sample"
+  environment = "staging"
+  aws_region  = "ap-northeast-1"
+}
+
+cf = {
+  zone_name   = "sukunahikona.org"
+  domain_name = "go-sample.sukunahikona.org"
+
+  custom_headers = {
+    "X-Custom-Origin" = "go-sample-staging"
+  }
+}
+
+alb = {
+  health_check_path  = "/"
+  log_retention_days = 90
+}
+
+# Fargate の最小の組み合わせ（0.25 vCPU / 512 MiB）。
+ecs = {
+  cpu                = 256
+  memory             = 512
+  desired_count      = 1
+  container_port     = 8080
+  log_retention_days = 30
+}
+
+# OIDC トークンの sub には、オーナーとリポジトリの ID が含まれる。
+github = {
+  org     = "sukunahikona"
+  org_id  = "127575809"
+  repo    = "go-sample-app-v1"
+  repo_id = "1511827842"
+}

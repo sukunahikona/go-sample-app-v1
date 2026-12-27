@@ -1,3 +1,10 @@
+# resource の一覧
+#   aws_s3_bucket                                      : ログのバケット
+#   aws_s3_bucket_public_access_block                  : パブリックアクセスをすべて拒否
+#   aws_s3_bucket_server_side_encryption_configuration : 暗号化（SSE-S3）
+#   aws_s3_bucket_lifecycle_configuration              : 保存期間を過ぎたログの削除
+#   aws_s3_bucket_policy                               : ALB と CloudFront のログ配信の書き込み許可
+#
 # アクセスログの保存先。ALB のログは alb/、CloudFront のログは cloudfront/ に出る。
 # ALB のログには CloudFront 側の IP が残り、閲覧者の IP は CloudFront のログに残る。
 data "aws_caller_identity" "current" {}

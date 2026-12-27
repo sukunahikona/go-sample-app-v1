@@ -1,3 +1,8 @@
+# ECS が使う IAM。
+#   aws_iam_role                    : タスク実行ロール
+#   aws_iam_role_policy_attachment  : AWS 管理ポリシー（イメージの取得、ログ出力）
+#   aws_iam_role_policy             : アプリのシークレットの読み取り
+
 # タスク実行ロール。イメージの取得、ログ出力、シークレットの読み取りに使う。
 resource "aws_iam_role" "execution" {
   name = "${local.name_prefix}-ecs-execution"

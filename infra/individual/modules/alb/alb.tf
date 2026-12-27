@@ -1,8 +1,22 @@
+# 内部 ALB の設定。中心は下の aws_lb（ロードバランサー）。
+#
+#   CloudFront ──HTTP:80──> ALB（リスナー）──> ターゲットグループ ──> ECS タスク
+#                            └─ アクセスログ ──> S3（有効にすれば CloudWatch Logs にも）
+#
+# resource の一覧（ファイル別）
+#   alb.tf  : ALB 本体、ターゲットグループ、リスナー
+#   sg.tf   : ALB のセキュリティグループ
+#   s3.tf   : アクセスログのバケット
+#   logs.tf : アクセスログの CloudWatch Logs への配信
+
 locals {
   name_prefix = "${var.base.project_id}-${var.base.environment}"
 }
 
-# 内部 ALB。private subnet に置き、インターネットからは直接アクセスできない。
+# ============================================================
+# ロードバランサー（本体）
+# ============================================================
+# private subnet に置き、インターネットからは直接アクセスできない。
 resource "aws_lb" "this" {
   name                       = "${local.name_prefix}-alb"
   internal                   = true
@@ -11,6 +25,7 @@ resource "aws_lb" "this" {
   security_groups            = [aws_security_group.alb.id]
   drop_invalid_header_fields = true
 
+  # アクセスログの S3 への出力。
   access_logs {
     bucket  = aws_s3_bucket.logs.id
     prefix  = "alb"
@@ -25,6 +40,9 @@ resource "aws_lb" "this" {
   depends_on = [aws_s3_bucket_policy.logs]
 }
 
+# ============================================================
+# ターゲットグループ（転送先。ECS タスクがここに登録される）
+# ============================================================
 resource "aws_lb_target_group" "app" {
   name                 = "${local.name_prefix}-tg"
   port                 = var.container_port
@@ -33,7 +51,7 @@ resource "aws_lb_target_group" "app" {
   vpc_id               = var.vpc_id
   deregistration_delay = 30
 
-  # トップページ（/）は DB を使わないので、アプリの生存確認になる。
+  # ヘルスチェック。トップページ（/）は DB を使わないので、アプリの生存確認になる。
   health_check {
     path                = var.alb.health_check_path
     matcher             = "200"
@@ -48,6 +66,9 @@ resource "aws_lb_target_group" "app" {
   }
 }
 
+# ============================================================
+# リスナー（受け付けるポートと、転送のルール）
+# ============================================================
 # CloudFront と ALB の間は VPC 内の通信なので HTTP にする。
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn

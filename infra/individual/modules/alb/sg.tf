@@ -1,3 +1,7 @@
+# ALB のセキュリティグループ。
+#   受信 : CloudFront からの HTTP（80）だけ
+#   送信 : ECS タスクのコンテナのポートだけ
+
 # CloudFront（VPC オリジン）からの通信だけを受け付ける。
 data "aws_ec2_managed_prefix_list" "cloudfront" {
   name = "com.amazonaws.global.cloudfront.origin-facing"

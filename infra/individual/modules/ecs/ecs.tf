@@ -1,9 +1,28 @@
+# ECS（Fargate）の設定。中心は下の aws_ecs_service（サービス）。
+#
+#   クラスタ
+#     └─ サービス（タスク数を保ち、ALB のターゲットグループに登録する）
+#          └─ タスク（タスク定義をもとに起動するコンテナ）
+#               ├─ イメージ     : ECR
+#               ├─ 環境変数     : tasks/app.json.tpl
+#               ├─ シークレット : Secrets Manager（DB のユーザーとパスワード、XSRF の鍵）
+#               └─ ログ         : CloudWatch Logs
+#
+# resource の一覧（ファイル別）
+#   ecs.tf             : XSRF の鍵、ロググループ、クラスタ、タスク定義、サービス
+#   iam.tf             : タスク実行ロールと権限
+#   sg.tf              : タスクのセキュリティグループ
+#   tasks/app.json.tpl : コンテナの定義
+
 locals {
   name_prefix    = "${var.base.project_id}-${var.base.environment}"
   container_name = "app"
 }
 
-# XSRF の署名鍵。ephemeral と write-only 引数を使うので、state には残らない。
+# ============================================================
+# XSRF の署名鍵（Secrets Manager）
+# ============================================================
+# ephemeral と write-only 引数を使うので、state には残らない。
 ephemeral "random_password" "xsrf" {
   length  = 48
   special = false
@@ -23,11 +42,17 @@ resource "aws_secretsmanager_secret_version" "xsrf" {
   secret_string_wo_version = 1
 }
 
+# ============================================================
+# ロググループ（アプリの標準出力の保存先）
+# ============================================================
 resource "aws_cloudwatch_log_group" "app" {
   name              = "/ecs/${local.name_prefix}-app"
   retention_in_days = var.ecs.log_retention_days
 }
 
+# ============================================================
+# クラスタ（サービスを入れる器）
+# ============================================================
 resource "aws_ecs_cluster" "this" {
   name = "${local.name_prefix}-cluster"
 
@@ -36,6 +61,9 @@ resource "aws_ecs_cluster" "this" {
   }
 }
 
+# ============================================================
+# タスク定義（コンテナをどう起動するか）
+# ============================================================
 resource "aws_ecs_task_definition" "app" {
   family                   = "${local.name_prefix}-app"
   requires_compatibilities = ["FARGATE"]
@@ -50,6 +78,7 @@ resource "aws_ecs_task_definition" "app" {
     cpu_architecture        = "X86_64"
   }
 
+  # コンテナの定義。テンプレートに Terraform の値を渡す。
   container_definitions = templatefile("${path.module}/tasks/app.json.tpl", {
     container_name  = local.container_name
     image           = var.image
@@ -65,6 +94,9 @@ resource "aws_ecs_task_definition" "app" {
   depends_on = [aws_secretsmanager_secret_version.xsrf]
 }
 
+# ============================================================
+# サービス（本体）
+# ============================================================
 # 最初の apply の時点ではイメージがないため、タスクは CI の初回デプロイで起動する。
 resource "aws_ecs_service" "app" {
   name                              = "${local.name_prefix}-app"
@@ -74,17 +106,20 @@ resource "aws_ecs_service" "app" {
   launch_type                       = "FARGATE"
   health_check_grace_period_seconds = 30
 
+  # デプロイに失敗したら、前の状態に戻す。
   deployment_circuit_breaker {
     enable   = true
     rollback = true
   }
 
+  # private subnet で起動する。SG はタスク用と DB 接続用の 2 つ。
   network_configuration {
     subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.task.id, var.db_client_security_group_id]
     assign_public_ip = false
   }
 
+  # ALB のターゲットグループに登録する。
   load_balancer {
     target_group_arn = var.target_group_arn
     container_name   = local.container_name

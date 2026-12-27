@@ -1,3 +1,7 @@
+# タスクのセキュリティグループ。
+#   受信 : ALB からコンテナのポートだけ
+#   送信 : HTTPS（443）。DB への通信は common の DB 接続用の SG で許可する
+
 resource "aws_security_group" "task" {
   name        = "${local.name_prefix}-ecs-task-sg"
   description = "App tasks, reachable from the ALB only"

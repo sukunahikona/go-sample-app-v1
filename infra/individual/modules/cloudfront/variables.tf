@@ -33,3 +33,10 @@ variable "alb_dns_name" {
 variable "log_bucket_arn" {
   type = string
 }
+
+variable "cloudwatch_access_logs" {
+  type = object({
+    enabled        = bool
+    retention_days = number
+  })
+}

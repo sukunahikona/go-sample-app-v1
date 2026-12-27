@@ -23,6 +23,16 @@ variable "alb" {
   })
 }
 
+# アクセスログ（ALB、CloudFront）を S3 に加えて CloudWatch Logs にも出すかどうか。
+# 指定しなければ出さない。
+variable "cloudwatch_access_logs" {
+  type = object({
+    enabled        = optional(bool, false)
+    retention_days = optional(number, 7)
+  })
+  default = {}
+}
+
 variable "ecs" {
   type = object({
     cpu                = number

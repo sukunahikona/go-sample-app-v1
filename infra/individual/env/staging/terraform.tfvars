@@ -19,6 +19,12 @@ alb = {
   log_retention_days = 90
 }
 
+# アクセスログを CloudWatch Logs にも出す（S3 への出力は常に有効）。開発中の調査用で、本番では false にする。
+cloudwatch_access_logs = {
+  enabled        = true
+  retention_days = 7
+}
+
 # Fargate の最小の組み合わせ（0.25 vCPU / 512 MiB）。
 ecs = {
   cpu                = 256

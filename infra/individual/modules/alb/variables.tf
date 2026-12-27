@@ -27,3 +27,10 @@ variable "container_port" {
 variable "task_security_group_id" {
   type = string
 }
+
+variable "cloudwatch_access_logs" {
+  type = object({
+    enabled        = bool
+    retention_days = number
+  })
+}

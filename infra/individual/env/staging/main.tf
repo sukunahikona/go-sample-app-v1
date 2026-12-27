@@ -29,6 +29,7 @@ module "alb" {
   private_subnet_ids     = local.common.private_subnet_ids
   container_port         = var.ecs.container_port
   task_security_group_id = module.ecs.task_security_group_id
+  cloudwatch_access_logs = var.cloudwatch_access_logs
 }
 
 module "cloudfront" {
@@ -44,6 +45,8 @@ module "cloudfront" {
   alb_arn        = module.alb.alb_arn
   alb_dns_name   = module.alb.alb_dns_name
   log_bucket_arn = module.alb.log_bucket_arn
+
+  cloudwatch_access_logs = var.cloudwatch_access_logs
 }
 
 module "ecs" {

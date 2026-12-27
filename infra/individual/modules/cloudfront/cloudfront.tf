@@ -1,11 +1,28 @@
+# CloudFront の設定。中心は下の aws_cloudfront_distribution（ディストリビューション）。
+#
+#   閲覧者 ──HTTPS──> ディストリビューション
+#                       ├─ /s3-static/* ──> オリジン "s3-static"（S3。OAC で署名して取得）
+#                       └─ それ以外     ──> オリジン "alb"（内部 ALB。VPC オリジンで接続）
+#
+#   オリジン   : 取得先（どこから取るか）
+#   ビヘイビア : パスごとのルール（どのオリジンに、どう渡してキャッシュするか）
+#
+# 関連ファイル: s3.tf（静的ファイルのバケット）、acm.tf（証明書）、logs.tf（アクセスログ）
+
 locals {
   name_prefix = "${var.base.project_id}-${var.base.environment}"
 }
 
+# ============================================================
+# ディストリビューションから参照する部品
+# ============================================================
+
+# ビヘイビアで使う AWS 管理のポリシー。disabled はキャッシュなし（ALB 用）。
 data "aws_cloudfront_cache_policy" "disabled" {
   name = "Managed-CachingDisabled"
 }
 
+# キャッシュあり（S3 用）。
 data "aws_cloudfront_cache_policy" "optimized" {
   name = "Managed-CachingOptimized"
 }
@@ -15,6 +32,7 @@ data "aws_cloudfront_origin_request_policy" "all_viewer" {
   name = "Managed-AllViewer"
 }
 
+# 閲覧者の IP をヘッダーに入れる関数。既定のビヘイビアで使う。
 resource "aws_cloudfront_function" "viewer_ip" {
   name    = "${local.name_prefix}-viewer-ip"
   runtime = "cloudfront-js-2.0"
@@ -22,7 +40,7 @@ resource "aws_cloudfront_function" "viewer_ip" {
   code    = file("${path.module}/viewer_ip.js")
 }
 
-# private subnet の内部 ALB に接続するための VPC オリジン。
+# private subnet の内部 ALB に接続するための VPC オリジン。オリジン "alb" で使う。
 resource "aws_cloudfront_vpc_origin" "alb" {
   vpc_origin_endpoint_config {
     name                   = "${local.name_prefix}-alb"
@@ -38,6 +56,9 @@ resource "aws_cloudfront_vpc_origin" "alb" {
   }
 }
 
+# ============================================================
+# ディストリビューション（本体）
+# ============================================================
 resource "aws_cloudfront_distribution" "this" {
   enabled         = true
   is_ipv6_enabled = true
@@ -46,6 +67,7 @@ resource "aws_cloudfront_distribution" "this" {
   price_class     = "PriceClass_200"
   http_version    = "http2and3"
 
+  # ---------- オリジン "alb": アプリ（内部 ALB） ----------
   origin {
     origin_id   = "alb"
     domain_name = var.alb_dns_name
@@ -54,6 +76,7 @@ resource "aws_cloudfront_distribution" "this" {
       vpc_origin_id = aws_cloudfront_vpc_origin.alb.id
     }
 
+    # ALB へのリクエストに付けるカスタムヘッダー。
     dynamic "custom_header" {
       for_each = var.cloudfront.custom_headers
 
@@ -64,13 +87,15 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
+  # ---------- オリジン "s3-static": 静的ファイル（S3） ----------
   origin {
     origin_id                = "s3-static"
     domain_name              = aws_s3_bucket.static.bucket_regional_domain_name
     origin_access_control_id = aws_cloudfront_origin_access_control.static.id
   }
 
-  # 通常のリクエストは ALB へ。動的なページなのでキャッシュしない。
+  # ---------- ビヘイビア（既定）: ほかに一致しないパスはすべて "alb" ----------
+  # 動的なページなのでキャッシュしない。
   default_cache_behavior {
     target_origin_id         = "alb"
     viewer_protocol_policy   = "redirect-to-https"
@@ -86,7 +111,8 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
-  # /s3-static/ 以下は S3 から返す。オブジェクトのキーも s3-static/ で始める。
+  # ---------- ビヘイビア: /s3-static/* は "s3-static" ----------
+  # S3 のオブジェクトのキーも s3-static/ で始める。
   ordered_cache_behavior {
     path_pattern           = "/s3-static/*"
     target_origin_id       = "s3-static"
@@ -97,6 +123,7 @@ resource "aws_cloudfront_distribution" "this" {
     compress               = true
   }
 
+  # ---------- 地域制限と証明書 ----------
   restrictions {
     geo_restriction {
       restriction_type = "none"
@@ -114,6 +141,9 @@ resource "aws_cloudfront_distribution" "this" {
   }
 }
 
+# ============================================================
+# 独自ドメインをディストリビューションに向ける DNS レコード
+# ============================================================
 resource "aws_route53_record" "alias" {
   for_each = toset(["A", "AAAA"])
 
@@ -126,36 +156,4 @@ resource "aws_route53_record" "alias" {
     zone_id                = aws_cloudfront_distribution.this.hosted_zone_id
     evaluate_target_health = false
   }
-}
-
-# アクセスログ（閲覧者の IP とパスが残る）。配信の設定はバージニア北部で作る。
-resource "aws_cloudwatch_log_delivery_source" "this" {
-  provider = aws.us_east_1
-
-  name         = "${local.name_prefix}-cloudfront-access-logs"
-  log_type     = "ACCESS_LOGS"
-  resource_arn = aws_cloudfront_distribution.this.arn
-}
-
-resource "aws_cloudwatch_log_delivery_destination" "s3" {
-  provider = aws.us_east_1
-
-  name          = "${local.name_prefix}-cloudfront-logs-s3"
-  output_format = "json"
-
-  delivery_destination_configuration {
-    destination_resource_arn = "${var.log_bucket_arn}/cloudfront"
-  }
-}
-
-resource "aws_cloudwatch_log_delivery" "this" {
-  provider = aws.us_east_1
-
-  delivery_source_name     = aws_cloudwatch_log_delivery_source.this.name
-  delivery_destination_arn = aws_cloudwatch_log_delivery_destination.s3.arn
-
-  s3_delivery_configuration = [{
-    suffix_path                 = "/{yyyy}/{MM}/{dd}"
-    enable_hive_compatible_path = false
-  }]
 }

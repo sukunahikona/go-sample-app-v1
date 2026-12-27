@@ -42,6 +42,13 @@ aws s3 cp sample.png s3://go-sample-staging-s3-static/s3-static/sample.png
 
 アクセスログは `s3://go-sample-staging-access-logs/` に出ます。`alb/` は ALB のログ（接続元は CloudFront の IP）、`cloudfront/` は CloudFront のログ（閲覧者の IP とパス）です。
 
+`terraform.tfvars` の `cloudwatch_access_logs.enabled` が `true` の間は、同じログを CloudWatch Logs にも出します（staging は有効、保存 7 日）。S3 と違い、Logs Insights ですぐに検索できます。
+
+| ログ | ロググループ | リージョン |
+|---|---|---|
+| ALB | `go-sample-staging-alb-access-logs` | 東京（ap-northeast-1） |
+| CloudFront | `go-sample-staging-cloudfront-access-logs` | バージニア北部（us-east-1） |
+
 ### 削除
 
 `infra/individual` → `infra/common` の順に `terraform destroy` します（`common` は先に `db.deletion_protection = false` にして `apply`）。

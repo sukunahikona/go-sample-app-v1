@@ -29,7 +29,7 @@
    gh variable set AWS_ROLE_ARN -R sukunahikona/go-sample-app-v1 --body (terraform output -raw github_actions_role_arn)
    ```
 
-5. GitHub の Actions → CI → **Run workflow** でブランチを選んでデプロイする（`ci.yml` が `main` にあると表示される）
+5. GitHub の Actions → Deploy → **Run workflow** でブランチを選んでデプロイする（`deploy.yml` が `main` にあると表示される）
 
 公開先は https://go-sample.sukunahikona.org です。最初のデプロイが終わるまでは、アプリがないため 503 になります。
 

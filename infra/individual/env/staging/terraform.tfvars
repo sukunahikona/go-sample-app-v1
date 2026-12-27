@@ -5,7 +5,7 @@ base = {
   aws_region  = "ap-northeast-1"
 }
 
-cf = {
+cloudfront = {
   zone_name   = "sukunahikona.org"
   domain_name = "go-sample.sukunahikona.org"
 

@@ -1,5 +1,5 @@
 output "url" {
-  value = "https://${var.cf.domain_name}"
+  value = "https://${var.cloudfront.domain_name}"
 }
 
 output "static_bucket_name" {

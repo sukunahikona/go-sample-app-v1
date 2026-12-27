@@ -7,7 +7,7 @@ variable "base" {
   })
 }
 
-variable "cf" {
+variable "cloudfront" {
   type = object({
     zone_name   = string
     domain_name = string

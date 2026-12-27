@@ -31,8 +31,8 @@ module "alb" {
   task_security_group_id = module.ecs.task_security_group_id
 }
 
-module "cf" {
-  source = "../../modules/cf"
+module "cloudfront" {
+  source = "../../modules/cloudfront"
 
   providers = {
     aws           = aws
@@ -40,7 +40,7 @@ module "cf" {
   }
 
   base           = var.base
-  cf             = var.cf
+  cloudfront     = var.cloudfront
   alb_arn        = module.alb.alb_arn
   alb_dns_name   = module.alb.alb_dns_name
   log_bucket_arn = module.alb.log_bucket_arn

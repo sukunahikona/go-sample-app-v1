@@ -1,16 +1,16 @@
 # CloudFront に設定する証明書（バージニア北部）と、Route53 での DNS 検証。
 data "aws_route53_zone" "this" {
-  name = var.cf.zone_name
+  name = var.cloudfront.zone_name
 }
 
 resource "aws_acm_certificate" "this" {
   provider = aws.us_east_1
 
-  domain_name       = var.cf.domain_name
+  domain_name       = var.cloudfront.domain_name
   validation_method = "DNS"
 
   tags = {
-    Name = var.cf.domain_name
+    Name = var.cloudfront.domain_name
   }
 
   lifecycle {

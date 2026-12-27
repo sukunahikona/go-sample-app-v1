@@ -42,7 +42,7 @@ resource "aws_cloudfront_distribution" "this" {
   enabled         = true
   is_ipv6_enabled = true
   comment         = local.name_prefix
-  aliases         = [var.cf.domain_name]
+  aliases         = [var.cloudfront.domain_name]
   price_class     = "PriceClass_200"
   http_version    = "http2and3"
 
@@ -55,7 +55,7 @@ resource "aws_cloudfront_distribution" "this" {
     }
 
     dynamic "custom_header" {
-      for_each = var.cf.custom_headers
+      for_each = var.cloudfront.custom_headers
 
       content {
         name  = custom_header.key
@@ -118,7 +118,7 @@ resource "aws_route53_record" "alias" {
   for_each = toset(["A", "AAAA"])
 
   zone_id = data.aws_route53_zone.this.zone_id
-  name    = var.cf.domain_name
+  name    = var.cloudfront.domain_name
   type    = each.value
 
   alias {
@@ -132,7 +132,7 @@ resource "aws_route53_record" "alias" {
 resource "aws_cloudwatch_log_delivery_source" "this" {
   provider = aws.us_east_1
 
-  name         = "${local.name_prefix}-cf-access-logs"
+  name         = "${local.name_prefix}-cloudfront-access-logs"
   log_type     = "ACCESS_LOGS"
   resource_arn = aws_cloudfront_distribution.this.arn
 }
@@ -140,7 +140,7 @@ resource "aws_cloudwatch_log_delivery_source" "this" {
 resource "aws_cloudwatch_log_delivery_destination" "s3" {
   provider = aws.us_east_1
 
-  name          = "${local.name_prefix}-cf-logs-s3"
+  name          = "${local.name_prefix}-cloudfront-logs-s3"
   output_format = "json"
 
   delivery_destination_configuration {

@@ -1,9 +1,9 @@
 output "app_url" {
-  value = module.cf.url
+  value = module.cloudfront.url
 }
 
 output "static_bucket_name" {
-  value = module.cf.static_bucket_name
+  value = module.cloudfront.static_bucket_name
 }
 
 output "log_bucket_name" {

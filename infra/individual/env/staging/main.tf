@@ -1,0 +1,75 @@
+# アプリ単位のリソース。VPC と RDS は common で作成し、その state から値を読む。
+# そのため、先に common を apply しておく。
+data "terraform_remote_state" "common" {
+  backend = "s3"
+
+  config = {
+    bucket = "go-sample-tfstate-staging"
+    key    = "common/staging/terraform.tfstate"
+    region = "ap-northeast-1"
+  }
+}
+
+locals {
+  common = data.terraform_remote_state.common.outputs
+}
+
+module "ecr" {
+  source = "../../modules/ecr"
+
+  base = var.base
+}
+
+module "alb" {
+  source = "../../modules/alb"
+
+  base                   = var.base
+  alb                    = var.alb
+  vpc_id                 = local.common.vpc_id
+  private_subnet_ids     = local.common.private_subnet_ids
+  container_port         = var.ecs.container_port
+  task_security_group_id = module.ecs.task_security_group_id
+  cloudwatch_access_logs = var.cloudwatch_access_logs
+}
+
+module "cloudfront" {
+  source = "../../modules/cloudfront"
+
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  base           = var.base
+  cloudfront     = var.cloudfront
+  alb_arn        = module.alb.alb_arn
+  alb_dns_name   = module.alb.alb_dns_name
+  log_bucket_arn = module.alb.log_bucket_arn
+
+  cloudwatch_access_logs = var.cloudwatch_access_logs
+}
+
+module "ecs" {
+  source = "../../modules/ecs"
+
+  base                        = var.base
+  ecs                         = var.ecs
+  image                       = "${module.ecr.repository_url}:latest"
+  vpc_id                      = local.common.vpc_id
+  private_subnet_ids          = local.common.private_subnet_ids
+  alb_security_group_id       = module.alb.security_group_id
+  target_group_arn            = module.alb.target_group_arn
+  db_client_security_group_id = local.common.db_client_security_group_id
+  db_host                     = local.common.db_primary_address
+  db_name                     = local.common.db_name
+  db_secret_arn               = local.common.db_master_secret_arn
+}
+
+module "github_oidc" {
+  source = "../../modules/github_oidc"
+
+  base               = var.base
+  github             = var.github
+  ecr_repository_arn = module.ecr.repository_arn
+  ecs_service_arn    = module.ecs.service_arn
+}

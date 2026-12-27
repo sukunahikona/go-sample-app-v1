@@ -1,0 +1,10 @@
+.git
+.github
+*.md
+bin/
+tmp/
+db/
+docker-compose.yml
+Dockerfile
+node_modules/
+static/css/app.css

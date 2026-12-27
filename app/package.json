@@ -1,0 +1,11 @@
+{
+  "name": "go-sample-app-v1-assets",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i assets/css/input.css -o static/css/app.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "tailwindcss": "4.3.5"
+  }
+}

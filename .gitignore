@@ -1,0 +1,14 @@
+/bin/
+/tmp/
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+
+# CSS のビルド（npm）
+node_modules/
+/app/static/css/app.css

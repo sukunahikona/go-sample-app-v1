@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>go-sample-app-v1</title>
+	<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+	<header class="border-b border-slate-200 bg-white">
+		<div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-3">
+			<a class="text-lg font-bold text-slate-800 hover:no-underline" href="/dashboard">go-sample-app-v1</a>
+			<nav class="flex gap-4 text-sm">
+				<a href="/dashboard">ダッシュボード</a>
+				<a href="/tasks/new">タスクを登録</a>
+			</nav>
+		</div>
+	</header>
+	<main class="mx-auto max-w-4xl px-4 py-8">
+		{{.LayoutContent}}
+	</main>
+</body>
+</html>

@@ -50,37 +50,17 @@ resource "aws_ecs_task_definition" "app" {
     cpu_architecture        = "X86_64"
   }
 
-  container_definitions = jsonencode([{
-    name      = local.container_name
-    image     = var.image
-    essential = true
-
-    portMappings = [{ containerPort = var.ecs.container_port, protocol = "tcp" }]
-
-    environment = [
-      { name = "PORT", value = tostring(var.ecs.container_port) },
-      { name = "RUN_MODE", value = "prod" },
-      { name = "DB_HOST", value = var.db_host },
-      { name = "DB_PORT", value = "5432" },
-      { name = "DB_NAME", value = var.db_name },
-      { name = "DB_SSLMODE", value = "verify-full" },
-    ]
-
-    secrets = [
-      { name = "DB_USER", valueFrom = "${var.db_secret_arn}:username::" },
-      { name = "DB_PASSWORD", valueFrom = "${var.db_secret_arn}:password::" },
-      { name = "XSRF_KEY", valueFrom = aws_secretsmanager_secret.xsrf.arn },
-    ]
-
-    logConfiguration = {
-      logDriver = "awslogs"
-      options = {
-        "awslogs-group"         = aws_cloudwatch_log_group.app.name
-        "awslogs-region"        = var.base.aws_region
-        "awslogs-stream-prefix" = "app"
-      }
-    }
-  }])
+  container_definitions = templatefile("${path.module}/tasks/app.json.tpl", {
+    container_name  = local.container_name
+    image           = var.image
+    container_port  = var.ecs.container_port
+    db_host         = var.db_host
+    db_name         = var.db_name
+    db_secret_arn   = var.db_secret_arn
+    xsrf_secret_arn = aws_secretsmanager_secret.xsrf.arn
+    log_group_name  = aws_cloudwatch_log_group.app.name
+    region          = var.base.aws_region
+  })
 
   depends_on = [aws_secretsmanager_secret_version.xsrf]
 }

@@ -12,8 +12,8 @@ data "aws_caller_identity" "current" {}
 resource "aws_s3_bucket" "logs" {
   bucket = "${local.name_prefix}-access-logs"
 
-  # 中身（ログ）があっても destroy で削除される。
-  force_destroy = true
+  # 削除保護がなければ、中身（ログ）があっても destroy で削除される。
+  force_destroy = !var.deletion_protection
 
   tags = {
     Name = "${local.name_prefix}-access-logs"

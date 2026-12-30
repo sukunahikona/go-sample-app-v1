@@ -12,3 +12,6 @@ crash.*.log
 # CSS のビルド（npm）
 node_modules/
 /app/static/css/app.css
+
+# 手元で使う接続情報
+/app/.env

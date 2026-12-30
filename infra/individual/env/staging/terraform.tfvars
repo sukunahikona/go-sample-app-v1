@@ -5,6 +5,10 @@ base = {
   aws_region  = "ap-northeast-1"
 }
 
+# 削除保護は本番だけ true にする。true の間は ALB、ECR、S3（ログ、静的ファイル）を destroy できない
+# （false にして apply してから destroy する）。
+deletion_protection = false
+
 cloudfront = {
   zone_name   = "sukunahikona.org"
   domain_name = "go-sample.sukunahikona.org"

@@ -52,3 +52,15 @@ variable "db_name" {
 variable "db_secret_arn" {
   type = string
 }
+
+# ログイン（Cognito）の接続先。
+variable "auth" {
+  type = object({
+    app_url           = string
+    user_pool_id      = string
+    user_pool_arn     = string
+    domain_url        = string
+    client_id         = string
+    client_secret_arn = string
+  })
+}

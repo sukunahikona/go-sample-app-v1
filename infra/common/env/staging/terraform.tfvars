@@ -30,7 +30,7 @@ db = {
 
   # 自動バックアップを残す日数。0 にすると無効になる。
   backup_retention_days = 7
-  deletion_protection   = true
+  deletion_protection   = false
 
   # true にすると、DB の削除前にスナップショットを残す。
   # 変更は apply してから destroy すること（destroy は apply 済みの値を使う）。

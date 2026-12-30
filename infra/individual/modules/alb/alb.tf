@@ -24,6 +24,7 @@ resource "aws_lb" "this" {
   subnets                    = var.private_subnet_ids
   security_groups            = [aws_security_group.alb.id]
   drop_invalid_header_fields = true
+  enable_deletion_protection = var.deletion_protection
 
   # アクセスログの S3 への出力。
   access_logs {

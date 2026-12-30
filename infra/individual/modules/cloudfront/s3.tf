@@ -2,8 +2,8 @@
 resource "aws_s3_bucket" "static" {
   bucket = "${local.name_prefix}-s3-static"
 
-  # 中身があっても destroy で削除される。
-  force_destroy = true
+  # 削除保護がなければ、中身があっても destroy で削除される。
+  force_destroy = !var.deletion_protection
 
   tags = {
     Name = "${local.name_prefix}-s3-static"

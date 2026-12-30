@@ -51,3 +51,8 @@ variable "github" {
     repo_id = string
   })
 }
+
+# 削除保護。本番だけ true にする。
+variable "deletion_protection" {
+  type = bool
+}

@@ -1,8 +1,14 @@
-# 値は terraform.tfvars で設定する。
 variable "base" {
   type = object({
     project_id  = string
     environment = string
-    aws_region  = string
   })
+}
+
+variable "user_pool_id" {
+  type = string
+}
+
+variable "app_url" {
+  type = string
 }

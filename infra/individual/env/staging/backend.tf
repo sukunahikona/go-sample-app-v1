@@ -1,4 +1,4 @@
-# バケットは common の bootstrap で作ったものを使う。
+# バケットは infra/bootstrap で作成する。
 terraform {
   backend "s3" {
     bucket       = "go-sample-tfstate-staging"

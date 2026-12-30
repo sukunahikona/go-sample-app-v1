@@ -34,3 +34,8 @@ variable "cloudwatch_access_logs" {
     retention_days = number
   })
 }
+
+# true にすると、ALB と、中身のあるログ用バケットを削除できなくする。
+variable "deletion_protection" {
+  type = bool
+}

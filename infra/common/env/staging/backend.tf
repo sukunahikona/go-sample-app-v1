@@ -1,4 +1,4 @@
-# バケットは ./bootstrap で作成する。
+# バケットは infra/bootstrap で作成する。
 # backend では変数を使えないため、バケット名は直接書く。
 terraform {
   backend "s3" {

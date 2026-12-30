@@ -1,9 +1,9 @@
 package controllers
 
-import "github.com/beego/beego/v2/server/web"
+import "go-sample-app-v1/controllers/base"
 
 type HomeController struct {
-	web.Controller
+	base.Controller
 }
 
 func (c *HomeController) Get() {

@@ -11,6 +11,22 @@ services:
       - PORT=8080
       # ローカル学習用の認証情報
       - DATABASE_URL=postgres://app:app@db:5432/app?sslmode=disable
+      # 手元ではログインを省略する。Cognito を使う場合は、.env に AUTH_DISABLED=false と接続先を書く。
+      - AUTH_DISABLED=${AUTH_DISABLED:-true}
+      - AWS_REGION=${AWS_REGION:-ap-northeast-1}
+      - APP_URL=${APP_URL:-http://localhost:8080}
+      - COGNITO_USER_POOL_ID
+      - COGNITO_CLIENT_ID
+      - COGNITO_CLIENT_SECRET
+      - COGNITO_DOMAIN_URL
+      - SESSION_KEY
+      # ユーザー管理の画面は、手元では IAM ユーザーの認証情報で Cognito を操作する。
+      # staging では ECS のタスクロールを使うので、この指定は手元だけのもの。
+      - AWS_SHARED_CREDENTIALS_FILE=/aws/credentials
+    volumes:
+      # .env の AWS_DIR に ~/.aws のパスを書くと、読み取り専用で渡す。指定しなければ空のボリューム。
+      # IAM ユーザーの権限がそのままコンテナに渡る。
+      - ${AWS_DIR:-aws-empty}:/aws:ro
     depends_on:
       db:
         condition: service_healthy
@@ -34,3 +50,4 @@ services:
 
 volumes:
   db-data:
+  aws-empty:

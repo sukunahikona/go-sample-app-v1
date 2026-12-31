@@ -84,7 +84,7 @@ module "ecs" {
   db_client_security_group_id = local.common.db_client_security_group_id
   db_host                     = local.common.db_primary_address
   db_name                     = local.common.db_name
-  db_secret_arn               = local.common.db_master_secret_arn
+  db_secret_arn               = local.common.db_app_secret_arn
 
   auth = {
     app_url           = "https://${var.cloudfront.domain_name}"

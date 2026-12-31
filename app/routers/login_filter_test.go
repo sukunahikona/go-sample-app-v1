@@ -99,6 +99,20 @@ func TestRequireLoginRoles(t *testing.T) {
 		t.Errorf("sysadmin: got %+v, %v", u, ok)
 	}
 
+	// users にいない利用者は、Cookie があってもログインしていないものとして扱う。
+	removed, rec := serve(a, fakeRoles{err: model.ErrNotFound}, "/dashboard", cookie)
+	if _, ok := base.CurrentUser(removed); ok || rec.Header().Get("Location") != "/login" {
+		t.Errorf("removed: got %q, %v", rec.Header().Get("Location"), ok)
+	}
+	if c := rec.Result().Cookies(); len(c) != 1 || c[0].Name != authservice.SessionCookie || c[0].MaxAge >= 0 {
+		t.Errorf("removed: cookie must be deleted: %v", c)
+	}
+	// sysadmin は users にいなくても使える。
+	unregistered, _ := serve(a, fakeRoles{err: model.ErrNotFound}, "/users", sysadmin)
+	if u, ok := base.CurrentUser(unregistered); !ok || !u.Admin() {
+		t.Errorf("unregistered sysadmin: got %+v, %v", u, ok)
+	}
+
 	// ロールを読めないときは、先に進めない。
 	ctx, rec := serve(a, fakeRoles{err: errors.New("db down")}, "/users", cookie)
 	if _, ok := base.CurrentUser(ctx); ok || rec.Code != http.StatusInternalServerError {

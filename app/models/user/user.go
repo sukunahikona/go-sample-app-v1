@@ -37,10 +37,23 @@ func (u User) HasRole(role string) bool { return u.Sysadmin || slices.Contains(u
 // Admin は管理者の権限を使えるかを返す。
 func (u User) Admin() bool { return u.HasRole(RoleAdmin) }
 
+// ErrNotFound は指定したユーザーがいない場合に返す。
+var ErrNotFound = errors.New("user not found")
+
+// Profile は DB に持つ個人情報。どの項目も任意。
+type Profile struct {
+	Name    string `db:"name"`
+	Address string `db:"address"`
+}
+
 // Account はユーザープールに登録されているユーザー。
 type Account struct {
-	Sub   string
-	Email string
+	// Profile は DB から読む。
+	Profile
+	// Registered は DB の users にいるか。いない人は、認証できてもログインできない。
+	Registered bool
+	Sub        string
+	Email      string
 	// Status は CONFIRMED（利用中）、FORCE_CHANGE_PASSWORD（初回ログイン前）など。
 	Status      string
 	Enabled     bool

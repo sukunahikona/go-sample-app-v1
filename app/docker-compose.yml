@@ -9,8 +9,8 @@ services:
       - "8080:8080"
     environment:
       - PORT=8080
-      # ローカル学習用の認証情報
-      - DATABASE_URL=postgres://app:app@db:5432/app?sslmode=disable
+      # ローカル学習用の認証情報。アプリは権限を絞った app_user で接続する。
+      - DATABASE_URL=postgres://app_user:app_user@db:5432/app?sslmode=disable
       # 手元ではログインを省略する。Cognito を使う場合は、.env に AUTH_DISABLED=false と接続先を書く。
       - AUTH_DISABLED=${AUTH_DISABLED:-true}
       - AWS_REGION=${AWS_REGION:-ap-northeast-1}
@@ -36,9 +36,12 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     environment:
+      # app は表の作成などに使う管理用のユーザー。
       - POSTGRES_USER=app
       - POSTGRES_PASSWORD=app
       - POSTGRES_DB=app
+      # db/init/04_app_user.sql が、アプリ用の app_user に設定するパスワード（手元専用）。
+      - APP_DB_PASSWORD=app_user
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro

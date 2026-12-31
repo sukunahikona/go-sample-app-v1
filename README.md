@@ -9,11 +9,24 @@ docker compose up -d --build   # http://localhost:8080
 
 そのままではログインを省略します（`AUTH_DISABLED=true`）。
 
-テーブルは DB を最初に作るときに `app/db/init/` から作られます。`users` を追加する前に作った DB には、`app/` で一度だけ次を実行します。
+テーブルとアプリ用の DB ユーザーは、DB を最初に作るときに `app/db/init/` から作られます。前に作った DB には、`app/` で足りないファイルを番号順に一度だけ実行します。
 
 ```bash
-docker compose exec -T db psql -U app -d app -v ON_ERROR_STOP=1 < db/init/02_users_roles.sql
+docker compose up -d db   # APP_DB_PASSWORD を反映する
+docker compose exec -T db psql -U app -d app -v ON_ERROR_STOP=1 < db/init/02_users_roles.sql     # users がない場合
+docker compose exec -T db psql -U app -d app -v ON_ERROR_STOP=1 < db/init/03_user_columns.sql
+docker compose exec -T db psql -U app -d app -v ON_ERROR_STOP=1 < db/init/04_app_user.sql
+docker compose up -d --build
 ```
+
+### DB のユーザー
+
+| ユーザー | 使う人 | できること |
+|---|---|---|
+| `app`（staging では RDS のマスターユーザー） | 人（表の作成などの管理） | すべて |
+| `app_user` | アプリ | `db/init/04_app_user.sql` で許可した表の読み書きだけ。表の作成や削除はできない |
+
+表を追加した場合は、`04_app_user.sql` に権限を足して実行し直します。
 
 ### Cognito でログインする
 
@@ -55,10 +68,18 @@ Cognito
   グループ sysadmin      : ロールがなくても、すべての権限を使える
 
 DB
-  users                  : id、sub（画面からの追加時と初回ログイン時に登録される）
+  users                  : このアプリを使えるユーザー。id、sub、name、address（任意の個人情報）
   roles                  : id、name（いまは admin だけ）
   user_role_relations    : user_id、role_id（行がないユーザーは一般の利用者）
 ```
+
+**ログインできるのは `users` にいる人だけ**です。Cognito で認証できても、`users` にいなければ「ログインできません」の画面（403）になります。
+
+- 登録するには、`/users` の「追加」（Cognito にも作る）か、一覧の「未登録」の行の「登録」（Cognito に作成済みの人）を使います。CLI やコンソールで作っただけの人や、手元と staging の片方にだけ登録した人は「未登録」になります。
+- 使えなくするには、管理用の DB ユーザー（`app`）で `DELETE FROM users WHERE sub = '<sub>';` を実行します（ロール、氏名、住所も消えます）。次の操作から締め出されます。
+- `sysadmin` は `users` にいなくてもログインでき、そのときに登録されます。使えなくするには、グループから外します（反映まで最大 1 時間）。
+
+氏名と住所は任意で、`/users` で登録、表示、編集します（admin と sysadmin だけ）。空にした項目は DB からも消えます。メールアドレスは Cognito だけに置き、DB には写しません。
 
 | 権限 | 指定のしかた | 反映 | 範囲 |
 |---|---|---|---|
@@ -87,7 +108,7 @@ aws cognito-idp admin-get-user --user-pool-id $pool --username you@example.com -
 手元の DB では `app/` で `docker compose exec db psql -U app -d app` を実行します。staging の DB は、下の「staging の DB に PC から接続する」の手順で接続します。
 
 ```sql
--- admin を付ける
+-- admin を付ける（users にいなければ登録するので、ログインもできるようになる）
 INSERT INTO users (sub) VALUES ('<sub>') ON CONFLICT DO NOTHING;
 INSERT INTO user_role_relations (user_id, role_id)
 SELECT u.id, r.id FROM users u, roles r WHERE u.sub = '<sub>' AND r.name = 'admin';
@@ -120,11 +141,18 @@ Terraform 1.17 系と AWS プロバイダ 6 系を使います。どのディレ
 
 1. `infra/bootstrap`（最初の一度だけ。state はこの PC のファイルに置かれるので消さない）
 2. `infra/auth` と `infra/common`
-3. テーブルを作る。タスクのサンプルデータ 5 件も入る（下の「staging の DB に PC から接続する」でトンネルを張ってから、リポジトリの直下で実行）。最初の管理者は「ユーザーとロール」の手順で用意する
+3. テーブルと、アプリ用の DB ユーザーを作る。タスクのサンプルデータ 5 件も入る（下の「staging の DB に PC から接続する」でトンネルを張ってから、リポジトリの直下で実行。`psql` のパスワードは、そこの手順 2 の値）。最初の管理者は「ユーザーとロール」の手順で用意する
 
    ```powershell
    $env:PGCLIENTENCODING = 'UTF8'
-   psql "host=localhost port=15432 dbname=app user=app sslmode=require" -f app/db/init/01_tasks.sql -f app/db/init/02_users_roles.sql
+   $conn = "host=localhost port=15432 dbname=app user=app sslmode=require"
+   psql $conn -v ON_ERROR_STOP=1 -f app/db/init/01_tasks.sql -f app/db/init/02_users_roles.sql -f app/db/init/03_user_columns.sql
+
+   # app_user のパスワードは、アプリ（ECS）が読むシークレットと同じ値にする。
+   $arn = terraform -chdir=infra/common/env/staging output -raw db_app_secret_arn
+   $env:APP_DB_PASSWORD = (aws secretsmanager get-secret-value --region ap-northeast-1 --secret-id $arn --query SecretString --output text | ConvertFrom-Json).password
+   psql $conn -v ON_ERROR_STOP=1 -f app/db/init/04_app_user.sql
+   Remove-Item Env:APP_DB_PASSWORD
    ```
 
 4. `infra/individual`

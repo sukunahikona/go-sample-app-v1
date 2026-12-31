@@ -41,6 +41,31 @@ ephemeral "aws_secretsmanager_secret_version" "master" {
   secret_id = aws_secretsmanager_secret_version.master.secret_id
 }
 
+# アプリが接続する DB ユーザー app_user のシークレット。マスターユーザーは表の作成などの管理にだけ使う。
+# DB ユーザー自体は Terraform では作れないので、このパスワードを指定して app/db/init/04_app_user.sql を実行する。
+ephemeral "random_password" "app" {
+  length  = 32
+  special = false
+}
+
+resource "aws_secretsmanager_secret" "app" {
+  name_prefix = "${local.name_prefix}-db-app-"
+
+  tags = {
+    Name = "${local.name_prefix}-db-app"
+  }
+}
+
+resource "aws_secretsmanager_secret_version" "app" {
+  secret_id = aws_secretsmanager_secret.app.id
+  secret_string_wo = jsonencode({
+    username = "app_user"
+    password = ephemeral.random_password.app.result
+  })
+  # 上げた場合は、04_app_user.sql を実行し直して DB のパスワードも合わせる。
+  secret_string_wo_version = var.db.password_version
+}
+
 # プライマリ（読み書き）。multi_az で、別の AZ にフェイルオーバー用の待機系を持つ。
 resource "aws_db_instance" "primary" {
   identifier     = "${local.name_prefix}-db"

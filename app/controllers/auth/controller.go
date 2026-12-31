@@ -2,10 +2,12 @@
 package auth
 
 import (
+	"errors"
 	"log"
 	"net/http"
 
 	"go-sample-app-v1/controllers/base"
+	model "go-sample-app-v1/models/user"
 	authservice "go-sample-app-v1/services/auth"
 	userservice "go-sample-app-v1/services/user"
 )
@@ -72,8 +74,14 @@ func (c *Controller) Callback() {
 		c.CustomAbort(http.StatusUnauthorized, "login failed: open /login and try again")
 	}
 
-	// 4. 初めてログインする利用者を、DB の users に登録する（手作業で作ったユーザーもここで登録される）。
-	if err := c.Users.Register(c.Ctx.Request.Context(), u.Sub); err != nil {
+	// 4. このアプリのユーザーかを、DB の users で確認する。認証できても、登録がなければログインさせない。
+	err = c.Users.Admit(c.Ctx.Request.Context(), u)
+	if errors.Is(err, model.ErrNotFound) {
+		log.Printf("login: %s is not registered", u.Sub)
+		c.deny(u.Email)
+		return
+	}
+	if err != nil {
 		log.Printf("login: %v", err)
 		c.CustomAbort(http.StatusInternalServerError, "internal error")
 	}
@@ -90,6 +98,22 @@ func (c *Controller) Callback() {
 	// 6. 以降のリクエストは、ブラウザが送ってくる session Cookie を
 	//    フィルター（routers/login_filter.go）が読んで利用者を判別し、ロールを DB から読む。
 	c.Redirect("/dashboard", http.StatusFound)
+}
+
+// deny は認証できたが登録がない利用者に、その旨を表示する。
+// Cognito にはログインしたままなので、別のアカウントに切り替えられるようにログアウトのリンクを出す。
+// （/logout はログインが必要なので、Cognito のログアウトに直接送る。）
+func (c *Controller) deny(email string) {
+	http.SetCookie(c.Ctx.ResponseWriter, c.Auth.ExpiredCookie(authservice.SessionCookie))
+	c.Ctx.Output.SetStatus(http.StatusForbidden)
+	c.Data["Email"] = email
+	c.Data["LogoutURL"] = c.Auth.LogoutURL()
+	c.Layout = "layout.html"
+	c.TplName = "auth/denied.tpl"
+	// ステータスコードを設定すると、Beego は自動で描画しなくなる。
+	if err := c.Render(); err != nil {
+		log.Printf("login: render: %v", err)
+	}
 }
 
 // Logout はアプリと Cognito の両方からログアウトする。

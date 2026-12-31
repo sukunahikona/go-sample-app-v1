@@ -33,4 +33,6 @@ func Register(
 	web.Router("/tasks/:id:int/edit", tasks, "get:Edit")
 	web.Router("/tasks/:id:int", tasks, "post:Update")
 	web.Router("/users", users, "get:List;post:Create")
+	web.Router("/users/:sub/edit", users, "get:Edit")
+	web.Router("/users/:sub", users, "post:Update")
 }

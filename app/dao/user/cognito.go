@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 
 	model "go-sample-app-v1/models/user"
 
@@ -53,17 +54,43 @@ func (c *Cognito) List(ctx context.Context) ([]model.Account, error) {
 			return nil, err
 		}
 		for _, u := range page.Users {
-			accounts = append(accounts, model.Account{
-				Sub:         attribute(u.Attributes, "sub"),
-				Email:       attribute(u.Attributes, "email"),
-				Status:      string(u.UserStatus),
-				Enabled:     u.Enabled,
-				Sysadmin:    sysadmins[aws.ToString(u.Username)],
-				CreatedTime: aws.ToTime(u.UserCreateDate),
-			})
+			account := toAccount(u)
+			account.Sysadmin = sysadmins[aws.ToString(u.Username)]
+			accounts = append(accounts, account)
 		}
 	}
 	return accounts, nil
+}
+
+// subPattern は Cognito の sub（UUID）の形。検索の条件に、ほかの文字が入らないようにする。
+var subPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// Find は sub が一致するユーザーを返す。
+func (c *Cognito) Find(ctx context.Context, sub string) (model.Account, error) {
+	if !subPattern.MatchString(sub) {
+		return model.Account{}, model.ErrNotFound
+	}
+	out, err := c.client.ListUsers(ctx, &cip.ListUsersInput{
+		UserPoolId: &c.poolID,
+		Filter:     aws.String(fmt.Sprintf("sub = %q", sub)),
+	})
+	if err != nil {
+		return model.Account{}, err
+	}
+	if len(out.Users) == 0 {
+		return model.Account{}, model.ErrNotFound
+	}
+	return toAccount(out.Users[0]), nil
+}
+
+func toAccount(u types.UserType) model.Account {
+	return model.Account{
+		Sub:         attribute(u.Attributes, "sub"),
+		Email:       attribute(u.Attributes, "email"),
+		Status:      string(u.UserStatus),
+		Enabled:     u.Enabled,
+		CreatedTime: aws.ToTime(u.UserCreateDate),
+	}
 }
 
 func attribute(attributes []types.AttributeType, name string) string {
@@ -104,6 +131,10 @@ func (c *Cognito) Create(ctx context.Context, email string) (string, error) {
 type Unavailable struct{}
 
 func (Unavailable) List(context.Context) ([]model.Account, error) { return nil, model.ErrUnavailable }
+
+func (Unavailable) Find(context.Context, string) (model.Account, error) {
+	return model.Account{}, model.ErrUnavailable
+}
 
 func (Unavailable) Create(context.Context, string) (string, error) {
 	return "", model.ErrUnavailable

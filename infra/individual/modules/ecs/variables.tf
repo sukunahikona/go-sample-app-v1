@@ -48,7 +48,7 @@ variable "db_name" {
   type = string
 }
 
-# username と password を持つ Secrets Manager のシークレット。
+# アプリ用の DB ユーザー（app_user）の username と password を持つ Secrets Manager のシークレット。
 variable "db_secret_arn" {
   type = string
 }

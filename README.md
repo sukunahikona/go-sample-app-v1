@@ -16,6 +16,7 @@ docker compose up -d db   # APP_DB_PASSWORD を反映する
 docker compose exec -T db psql -U app -d app -v ON_ERROR_STOP=1 < db/init/02_users_roles.sql     # users がない場合
 docker compose exec -T db psql -U app -d app -v ON_ERROR_STOP=1 < db/init/03_user_columns.sql
 docker compose exec -T db psql -U app -d app -v ON_ERROR_STOP=1 < db/init/04_app_user.sql
+docker compose exec -T db psql -U app -d app -v ON_ERROR_STOP=1 < db/init/05_sessions.sql
 docker compose up -d --build
 ```
 
@@ -26,7 +27,7 @@ docker compose up -d --build
 | `app`（staging では RDS のマスターユーザー） | 人（表の作成などの管理） | すべて |
 | `app_user` | アプリ | `db/init/04_app_user.sql` で許可した表の読み書きだけ。表の作成や削除はできない |
 
-表を追加した場合は、`04_app_user.sql` に権限を足して実行し直します。
+表を追加した場合は、その表を作るファイルに `app_user` への `GRANT` も書きます（`05_sessions.sql` の形）。
 
 ### Cognito でログインする
 
@@ -71,6 +72,8 @@ DB
   users                  : このアプリを使えるユーザー。id、sub、name、address（任意の個人情報）
   roles                  : id、name（いまは admin だけ）
   user_role_relations    : user_id、role_id（行がないユーザーは一般の利用者）
+  sessions               : ログイン中の状態。セッション ID のハッシュ、user_id、email、sysadmin、
+                           暗号化したリフレッシュトークン、期限
 ```
 
 **ログインできるのは `users` にいる人だけ**です。Cognito で認証できても、`users` にいなければ「ログインできません」の画面（403）になります。
@@ -79,12 +82,37 @@ DB
 - 使えなくするには、管理用の DB ユーザー（`app`）で `DELETE FROM users WHERE sub = '<sub>';` を実行します（ロール、氏名、住所も消えます）。次の操作から締め出されます。
 - `sysadmin` は `users` にいなくてもログインでき、そのときに登録されます。使えなくするには、グループから外します（反映まで最大 1 時間）。
 
-氏名と住所は任意で、`/users` で登録、表示、編集します（admin と sysadmin だけ）。空にした項目は DB からも消えます。メールアドレスは Cognito だけに置き、DB には写しません。
+氏名と住所は任意で、`/users` で登録、表示、編集します（admin と sysadmin だけ）。空にした項目は DB からも消えます。メールアドレスは Cognito に置きます。DB には、セッションに画面の表示用として持つだけです（期限が切れた行の削除は、下の「期限切れのセッションの削除」）。
 
 | 権限 | 指定のしかた | 反映 | 範囲 |
 |---|---|---|---|
-| sysadmin | Cognito のグループに**手作業で**追加する（アプリからは追加できない） | ログインし直したとき（最大 1 時間） | 手元と staging で共通 |
+| sysadmin | Cognito のグループに**手作業で**追加する（アプリからは追加できない） | ID トークンを取り直したとき（最大 1 時間） | 手元と staging で共通 |
 | ロール | DB の `user_role_relations`（`/users` の「管理者にする」） | 次の操作から | DB ごと |
+
+#### ログインを保つ時間
+
+ログインは 24 時間保ちます。Cookie はセッション ID だけで、利用者の情報と、暗号化した Cognito のリフレッシュトークンは DB の `sessions` に持ちます。
+
+| 対象 | 時間 | 指定 |
+|---|---|---|
+| アプリのセッション（上限。使っていても延びない） | 24 時間 | `app/services/auth/service.go` の `sessionTTL` |
+| リフレッシュトークン（アプリクライアントごと） | 24 時間 | 手元は `infra/auth`、公開は `infra/individual` の `terraform.tfvars` |
+| ID トークン（切れたら次の操作で Cognito に確認して取り直す） | 1 時間 | 各アプリクライアントの定義 |
+
+- Cognito でユーザーを停止、削除すると、最大 1 時間でログアウトします。`users` から削除すると、次の操作でログアウトします。
+- ログアウトすると、セッションを削除して、リフレッシュトークンも無効にします。
+- `SESSION_KEY` を変えると、保存したトークンを読めなくなり、全員がログインし直しになります。
+
+#### 期限切れのセッションの削除
+
+期限が切れたセッションは使えませんが、行は自動では消えません。削除するのはバッチ `cleanup-sessions` だけです。
+
+| 環境 | 実行するタイミング |
+|---|---|
+| AWS | EventBridge Scheduler が 1 時間ごとに、アプリと同じタスク定義で ECS のタスクを起動する（`infra/individual`） |
+| 手元 | 自動では動かない。`app/` で `docker compose run --rm app cleanup-sessions` |
+
+AWS でバッチが失敗しても通知はされず、行（メールアドレスを含む）が残り続けるので、アプリのロググループで確認します。
 
 #### 最初の管理者
 
@@ -131,7 +159,7 @@ WHERE user_id = (SELECT id FROM users WHERE sub = '<sub>')
 | `infra/bootstrap` | state 用の S3、GitHub の OIDC プロバイダ | 消さない |
 | `infra/auth` | Cognito（ユーザープール、`sysadmin` グループ、ログイン画面（Managed Login、日本語）のドメイン、手元の開発用クライアント） | 消さない（ユーザー情報を持つ） |
 | `infra/common` | VPC、RDS、踏み台 | 使わないとき |
-| `infra/individual` | CloudFront、ACM、Route53、内部 ALB、ECR、ECS、Cognito のアプリクライアント、GitHub Actions 用のロール | 使わないとき |
+| `infra/individual` | CloudFront、ACM、Route53、内部 ALB、ECR、ECS、Cognito のアプリクライアント、GitHub Actions 用のロール、EventBridge Scheduler（バッチの定期実行） | 使わないとき |
 
 `individual` は `common` と `auth` の state を読みます。ほかの層どうしは依存しません。
 
@@ -151,7 +179,7 @@ Terraform 1.17 系と AWS プロバイダ 6 系を使います。どのディレ
    # app_user のパスワードは、アプリ（ECS）が読むシークレットと同じ値にする。
    $arn = terraform -chdir=infra/common/env/staging output -raw db_app_secret_arn
    $env:APP_DB_PASSWORD = (aws secretsmanager get-secret-value --region ap-northeast-1 --secret-id $arn --query SecretString --output text | ConvertFrom-Json).password
-   psql $conn -v ON_ERROR_STOP=1 -f app/db/init/04_app_user.sql
+   psql $conn -v ON_ERROR_STOP=1 -f app/db/init/04_app_user.sql -f app/db/init/05_sessions.sql
    Remove-Item Env:APP_DB_PASSWORD
    ```
 

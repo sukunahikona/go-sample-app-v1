@@ -21,5 +21,7 @@ variable "cognito" {
     })
     # 手元の開発用のアプリクライアントを作る場合の、手元の URL。
     local_app_url = optional(string)
+    # 手元用のクライアントで、ログインを保つ時間（リフレッシュトークンの有効期間）。
+    local_refresh_token_hours = optional(number, 24)
   })
 }

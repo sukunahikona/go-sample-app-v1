@@ -69,6 +69,8 @@ module "cognito_client" {
   base         = var.base
   user_pool_id = local.auth.cognito_user_pool_id
   app_url      = "https://${var.cloudfront.domain_name}"
+
+  refresh_token_hours = var.refresh_token_hours
 }
 
 module "ecs" {

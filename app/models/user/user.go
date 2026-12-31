@@ -31,6 +31,17 @@ type User struct {
 	Roles []string
 }
 
+// Session は DB に持つログイン状態。
+type Session struct {
+	User User
+	// RefreshToken は Cognito のリフレッシュトークン。暗号化した状態で持つ。
+	RefreshToken []byte
+	// RefreshTime（ID トークンの期限）を過ぎたら、User の内容を Cognito に確認し直す。
+	RefreshTime time.Time
+	// ExpiresTime を過ぎたら、ログインし直す。
+	ExpiresTime time.Time
+}
+
 // HasRole はロールの権限を使えるかを返す。権限の確認は、すべてこれを通す。
 func (u User) HasRole(role string) bool { return u.Sysadmin || slices.Contains(u.Roles, role) }
 

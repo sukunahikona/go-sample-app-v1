@@ -56,3 +56,8 @@ variable "github" {
 variable "deletion_protection" {
   type = bool
 }
+
+# 公開アプリのクライアントで、ログインを保つ時間（リフレッシュトークンの有効期間）。
+variable "refresh_token_hours" {
+  type = number
+}

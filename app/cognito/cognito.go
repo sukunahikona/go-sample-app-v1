@@ -1,5 +1,5 @@
-// Package user はユーザーの保存先（Cognito のユーザープールと DB）を扱う。
-package user
+// Package cognito は Cognito のユーザープールを呼び出す。
+package cognito
 
 import (
 	"context"
@@ -15,22 +15,22 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider/types"
 )
 
-type Cognito struct {
+type Client struct {
 	client *cip.Client
 	poolID string
 }
 
-// NewCognito は ECS のタスクロールの権限で Cognito を呼び出す。
-func NewCognito(ctx context.Context, region, poolID string) (*Cognito, error) {
+// NewClient は ECS のタスクロールの権限で Cognito を呼び出す。
+func NewClient(ctx context.Context, region, poolID string) (*Client, error) {
 	cfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(region))
 	if err != nil {
 		return nil, fmt.Errorf("load AWS config: %w", err)
 	}
-	return &Cognito{client: cip.NewFromConfig(cfg), poolID: poolID}, nil
+	return &Client{client: cip.NewFromConfig(cfg), poolID: poolID}, nil
 }
 
 // List はユーザープールのユーザーを返す。ロールは DB にあるので、ここでは設定しない。
-func (c *Cognito) List(ctx context.Context) ([]model.Account, error) {
+func (c *Client) List(ctx context.Context) ([]model.Account, error) {
 	sysadmins := map[string]bool{}
 	groupPages := cip.NewListUsersInGroupPaginator(c.client, &cip.ListUsersInGroupInput{
 		UserPoolId: &c.poolID,
@@ -66,7 +66,7 @@ func (c *Cognito) List(ctx context.Context) ([]model.Account, error) {
 var subPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // Find は sub が一致するユーザーを返す。
-func (c *Cognito) Find(ctx context.Context, sub string) (model.Account, error) {
+func (c *Client) Find(ctx context.Context, sub string) (model.Account, error) {
 	if !subPattern.MatchString(sub) {
 		return model.Account{}, model.ErrNotFound
 	}
@@ -103,7 +103,7 @@ func attribute(attributes []types.AttributeType, name string) string {
 }
 
 // Create はユーザーを追加して、ユーザー識別子（sub）を返す。
-func (c *Cognito) Create(ctx context.Context, email string) (string, error) {
+func (c *Client) Create(ctx context.Context, email string) (string, error) {
 	out, err := c.client.AdminCreateUser(ctx, &cip.AdminCreateUserInput{
 		UserPoolId: &c.poolID,
 		Username:   &email,

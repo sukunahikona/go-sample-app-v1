@@ -65,9 +65,9 @@ func (c *Controller) Callback() {
 		c.CustomAbort(http.StatusBadRequest, "login expired: open /login and try again")
 	}
 
-	// 3. URL の code（認可コード）を ID トークンに交換して、利用者を確認する。
+	// 3. URL の code（認可コード）をトークンに交換して、利用者を確認する。
 	//    code はまだ「引換券」で、利用者の情報は持たない。ここが成功して、はじめて認証が確定する。
-	u, err := c.Auth.Complete(c.Ctx.Request.Context(), c.GetString("code"), c.GetString("state"), attempt)
+	login, err := c.Auth.Complete(c.Ctx.Request.Context(), c.GetString("code"), c.GetString("state"), attempt)
 	if err != nil {
 		// 失敗の理由は画面に出さず、ログにだけ残す。
 		log.Printf("login: %v", err)
@@ -75,10 +75,10 @@ func (c *Controller) Callback() {
 	}
 
 	// 4. このアプリのユーザーかを、DB の users で確認する。認証できても、登録がなければログインさせない。
-	err = c.Users.Admit(c.Ctx.Request.Context(), u)
+	err = c.Users.Admit(c.Ctx.Request.Context(), login.User)
 	if errors.Is(err, model.ErrNotFound) {
-		log.Printf("login: %s is not registered", u.Sub)
-		c.deny(u.Email)
+		log.Printf("login: %s is not registered", login.User.Sub)
+		c.deny(login.User.Email)
 		return
 	}
 	if err != nil {
@@ -86,24 +86,34 @@ func (c *Controller) Callback() {
 		c.CustomAbort(http.StatusInternalServerError, "internal error")
 	}
 
-	// 5. ログイン状態（ユーザー識別子、メールアドレス、sysadmin かどうか）を、
-	//    暗号化と署名をした session Cookie にする。サーバーには保存しない（有効期限は 1 時間）。
-	cookie, err := c.Auth.NewSessionCookie(u)
+	// 5. ログイン状態（利用者、sysadmin かどうか、暗号化したリフレッシュトークン）を DB のセッションに保存し、
+	//    Cookie にはそのセッション ID だけを持たせる（有効期限は 24 時間）。前のセッションは削除する。
+	c.endSession()
+	cookie, err := c.Auth.StartSession(c.Ctx.Request.Context(), login)
 	if err != nil {
 		log.Printf("login: %v", err)
 		c.CustomAbort(http.StatusInternalServerError, "internal error")
 	}
 	http.SetCookie(c.Ctx.ResponseWriter, cookie)
 
-	// 6. 以降のリクエストは、ブラウザが送ってくる session Cookie を
-	//    フィルター（routers/login_filter.go）が読んで利用者を判別し、ロールを DB から読む。
+	// 6. 以降のリクエストは、ブラウザが送ってくるセッション ID で
+	//    フィルター（routers/login_filter.go）が DB のセッションを読んで利用者を判別し、ロールを DB から読む。
 	c.Redirect("/dashboard", http.StatusFound)
+}
+
+// endSession はブラウザが持っているセッションを DB から削除して、リフレッシュトークンを無効にする。
+// 失敗してもログに残すだけにする（Cookie は呼び出し元が消すか、上書きする）。
+func (c *Controller) endSession() {
+	if err := c.Auth.EndSession(c.Ctx.Request); err != nil {
+		log.Printf("logout: %v", err)
+	}
 }
 
 // deny は認証できたが登録がない利用者に、その旨を表示する。
 // Cognito にはログインしたままなので、別のアカウントに切り替えられるようにログアウトのリンクを出す。
-// （/logout はログインが必要なので、Cognito のログアウトに直接送る。）
+// （ログインしていない画面なのでフォームを置かず、Cognito のログアウトに直接送る。）
 func (c *Controller) deny(email string) {
+	c.endSession()
 	http.SetCookie(c.Ctx.ResponseWriter, c.Auth.ExpiredCookie(authservice.SessionCookie))
 	c.Ctx.Output.SetStatus(http.StatusForbidden)
 	c.Data["Email"] = email
@@ -116,8 +126,9 @@ func (c *Controller) deny(email string) {
 	}
 }
 
-// Logout はアプリと Cognito の両方からログアウトする。
+// Logout はアプリと Cognito の両方からログアウトする。セッションが切れたあとでも使える。
 func (c *Controller) Logout() {
+	c.endSession()
 	http.SetCookie(c.Ctx.ResponseWriter, c.Auth.ExpiredCookie(authservice.SessionCookie))
 	c.Redirect(c.Auth.LogoutURL(), http.StatusSeeOther)
 }

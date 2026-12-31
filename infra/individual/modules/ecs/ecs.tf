@@ -12,6 +12,7 @@
 #   ecs.tf             : XSRF と Cookie の鍵、ロググループ、クラスタ、タスク定義、サービス
 #   iam.tf             : タスク実行ロールと権限
 #   sg.tf              : タスクのセキュリティグループ
+#   scheduler.tf       : 期限切れのセッションを削除するバッチの定期実行
 #   tasks/app.json.tpl : コンテナの定義
 
 locals {

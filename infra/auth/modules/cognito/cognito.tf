@@ -110,6 +110,20 @@ resource "aws_cognito_user_pool_client" "local" {
 
   callback_urls = ["${var.cognito.local_app_url}/auth/callback"]
   logout_urls   = ["${var.cognito.local_app_url}/"]
+
+  # ログインを保つ時間は、リフレッシュトークンの有効期間。
+  # アプリは ID トークン（1 時間）が切れるたびに取り直し、この時間を過ぎるとログインし直しになる。
+  access_token_validity  = 1
+  id_token_validity      = 1
+  refresh_token_validity = var.cognito.local_refresh_token_hours
+  # ログアウトしたときに、リフレッシュトークンを無効にできるようにする。
+  enable_token_revocation = true
+
+  token_validity_units {
+    access_token  = "hours"
+    id_token      = "hours"
+    refresh_token = "hours"
+  }
 }
 
 # Managed Login の画面は、アプリクライアントごとにスタイルを割り当てないと表示されない。

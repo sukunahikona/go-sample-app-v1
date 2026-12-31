@@ -23,4 +23,7 @@ cognito = {
 
   # 手元の Docker から Cognito でログインするための URL。本番では指定しない。
   local_app_url = "http://localhost:8080"
+
+  # そのクライアントでログインを保つ時間。アプリ側の上限（24 時間）より長くしても延びない。
+  local_refresh_token_hours = 24
 }

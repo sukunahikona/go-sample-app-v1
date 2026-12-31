@@ -12,3 +12,8 @@ variable "user_pool_id" {
 variable "app_url" {
   type = string
 }
+
+# このアプリのクライアントで、ログインを保つ時間（リフレッシュトークンの有効期間）。
+variable "refresh_token_hours" {
+  type = number
+}

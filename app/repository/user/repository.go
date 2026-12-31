@@ -1,3 +1,4 @@
+// Package user はユーザー、ロールの関連、個人情報を DB で読み書きする。
 package user
 
 import (
@@ -10,24 +11,24 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
-// DAO は DB にあるユーザー、ロールの関連、個人情報を扱う。
-type DAO struct {
+// Repository は DB にあるユーザー、ロールの関連、個人情報を扱う。
+type Repository struct {
 	db *sqlx.DB
 }
 
-func NewDAO(db *sqlx.DB) *DAO {
-	return &DAO{db: db}
+func NewRepository(db *sqlx.DB) *Repository {
+	return &Repository{db: db}
 }
 
 // Register はユーザーを users に登録する。登録済みなら何もしない。
-func (d *DAO) Register(ctx context.Context, sub string) error {
+func (d *Repository) Register(ctx context.Context, sub string) error {
 	const query = `INSERT INTO users (sub) VALUES ($1) ON CONFLICT (sub) DO NOTHING`
 	_, err := d.db.ExecContext(ctx, query, sub)
 	return err
 }
 
 // RolesOf はユーザーが持つロールの名前を返す。users にいなければ ErrNotFound を返す。
-func (d *DAO) RolesOf(ctx context.Context, sub string) ([]string, error) {
+func (d *Repository) RolesOf(ctx context.Context, sub string) ([]string, error) {
 	// ロールのないユーザーも 1 行になるように LEFT JOIN する。0 行なら users にいない。
 	var rows []sql.NullString
 	const query = `SELECT r.name FROM users u
@@ -50,7 +51,7 @@ func (d *DAO) RolesOf(ctx context.Context, sub string) ([]string, error) {
 }
 
 // SubsWithRole はロールを持つユーザーの識別子を返す。
-func (d *DAO) SubsWithRole(ctx context.Context, role string) ([]string, error) {
+func (d *Repository) SubsWithRole(ctx context.Context, role string) ([]string, error) {
 	var subs []string
 	const query = `SELECT u.sub FROM users u
 		JOIN user_role_relations ur ON ur.user_id = u.id
@@ -63,7 +64,7 @@ func (d *DAO) SubsWithRole(ctx context.Context, role string) ([]string, error) {
 }
 
 // Profiles は登録されているすべてのユーザーの個人情報を、ユーザー識別子をキーにして返す。
-func (d *DAO) Profiles(ctx context.Context) (map[string]model.Profile, error) {
+func (d *Repository) Profiles(ctx context.Context) (map[string]model.Profile, error) {
 	var rows []struct {
 		Sub string `db:"sub"`
 		model.Profile
@@ -81,7 +82,7 @@ func (d *DAO) Profiles(ctx context.Context) (map[string]model.Profile, error) {
 }
 
 // ProfileOf はユーザーの個人情報を返す。users にいなければ ErrNotFound を返す。
-func (d *DAO) ProfileOf(ctx context.Context, sub string) (model.Profile, error) {
+func (d *Repository) ProfileOf(ctx context.Context, sub string) (model.Profile, error) {
 	var p model.Profile
 	const query = `SELECT coalesce(name, '') AS name, coalesce(address, '') AS address FROM users WHERE sub = $1`
 	err := d.db.GetContext(ctx, &p, query, sub)
@@ -92,7 +93,7 @@ func (d *DAO) ProfileOf(ctx context.Context, sub string) (model.Profile, error) 
 }
 
 // SaveProfile は登録済みのユーザーの個人情報を保存する。空の項目は NULL にする。
-func (d *DAO) SaveProfile(ctx context.Context, sub string, p model.Profile) error {
+func (d *Repository) SaveProfile(ctx context.Context, sub string, p model.Profile) error {
 	const query = `UPDATE users SET name = nullif($2, ''), address = nullif($3, '') WHERE sub = $1`
 	_, err := d.db.ExecContext(ctx, query, sub, p.Name, p.Address)
 	return err
@@ -100,7 +101,7 @@ func (d *DAO) SaveProfile(ctx context.Context, sub string, p model.Profile) erro
 
 // AddRole は登録済みのユーザーにロールを付ける。すでに付いていれば何もしない。
 // ユーザーかロールが存在しない場合は、NOT NULL の制約でエラーになる。
-func (d *DAO) AddRole(ctx context.Context, sub, role string) error {
+func (d *Repository) AddRole(ctx context.Context, sub, role string) error {
 	const query = `INSERT INTO user_role_relations (user_id, role_id)
 		VALUES ((SELECT id FROM users WHERE sub = $1), (SELECT id FROM roles WHERE name = $2))
 		ON CONFLICT DO NOTHING`

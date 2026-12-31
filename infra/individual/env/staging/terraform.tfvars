@@ -45,3 +45,6 @@ github = {
   repo    = "go-sample-app-v1"
   repo_id = "1511827842"
 }
+
+# ログインを保つ時間。アプリ側の上限（24 時間）より長くしても延びない。
+refresh_token_hours = 24

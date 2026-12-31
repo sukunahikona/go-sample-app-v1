@@ -20,8 +20,10 @@ var publicPaths = map[string]bool{
 	"/":              true,
 	"/login":         true,
 	"/auth/callback": true,
-	"/favicon.ico":   true,
-	"/robots.txt":    true,
+	// セッションが切れても Cognito にはログインが残るので、いつでもログアウトできるようにする。
+	"/logout":      true,
+	"/favicon.ico": true,
+	"/robots.txt":  true,
 }
 
 // roleReader はユーザーのロールを返す。users にいなければ ErrNotFound を返す。
@@ -31,37 +33,44 @@ type roleReader interface {
 
 func requireLogin(a *authservice.Service, roles roleReader) web.FilterFunc {
 	return func(ctx *context.Context) {
-		u, ok := a.CurrentUser(ctx.Request)
+		u, ok, err := a.CurrentUser(ctx.Request)
+		if err != nil {
+			// ログインなしで使えるパス（ログアウトなど）は、Cognito や DB に確認できなくても使えるようにする。
+			if publicPaths[ctx.Request.URL.Path] {
+				log.Printf("login filter: %v", err)
+				return
+			}
+			fail(ctx, err)
+			return
+		}
+		// ロールはリクエストのたびに DB から読むので、変更は次の操作から反映される。
+		// ログインを省略する場合は、CurrentUser が設定したロールをそのまま使う。
+		if ok && !a.Disabled() {
+			u.Roles, err = roles.RolesOf(ctx.Request.Context(), u.Sub)
+			switch {
+			case errors.Is(err, model.ErrNotFound):
+				// セッションを読んだ直後に users から削除された（削除するとセッションも消える）。
+				ok = false
+			case err != nil:
+				fail(ctx, err)
+				return
+			}
+		}
 		if !ok {
 			if !publicPaths[ctx.Request.URL.Path] {
 				ctx.Redirect(http.StatusFound, "/login")
 			}
 			return
 		}
-		// ロールはリクエストのたびに DB から読むので、変更は次の操作から反映される。
-		// ログインを省略する場合は、CurrentUser が設定したロールをそのまま使う。
-		if !a.Disabled() {
-			var err error
-			u.Roles, err = roles.RolesOf(ctx.Request.Context(), u.Sub)
-			// users から削除された利用者は、ログインしていないものとして扱う。sysadmin は登録がなくても使える。
-			if errors.Is(err, model.ErrNotFound) {
-				if !u.Sysadmin {
-					http.SetCookie(ctx.ResponseWriter, a.ExpiredCookie(authservice.SessionCookie))
-					if !publicPaths[ctx.Request.URL.Path] {
-						ctx.Redirect(http.StatusFound, "/login")
-					}
-					return
-				}
-			} else if err != nil {
-				log.Printf("roles: %v", err)
-				// 応答を書き込むと、Beego はこのあとの処理をしない。
-				ctx.Output.SetStatus(http.StatusInternalServerError)
-				if err := ctx.Output.Body([]byte("internal error")); err != nil {
-					log.Printf("roles: %v", err)
-				}
-				return
-			}
-		}
 		base.SetUser(ctx, u)
+	}
+}
+
+// fail は 500 を返す。応答を書き込むと、Beego はこのあとの処理をしない。
+func fail(ctx *context.Context, err error) {
+	log.Printf("login filter: %v", err)
+	ctx.Output.SetStatus(http.StatusInternalServerError)
+	if err := ctx.Output.Body([]byte("internal error")); err != nil {
+		log.Printf("login filter: %v", err)
 	}
 }

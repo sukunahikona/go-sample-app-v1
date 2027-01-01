@@ -156,7 +156,7 @@ WHERE user_id = (SELECT id FROM users WHERE sub = '<sub>')
 
 | ディレクトリ | 作るもの | 消すタイミング |
 |---|---|---|
-| `infra/bootstrap` | state 用の S3、GitHub の OIDC プロバイダ | 消さない |
+| `infra/bootstrap` | state 用の S3、GitHub の OIDC プロバイダ、CI 用のロール | 消さない |
 | `infra/auth` | Cognito（ユーザープール、`sysadmin` グループ、ログイン画面（Managed Login、日本語）のドメイン、手元の開発用クライアント） | 消さない（ユーザー情報を持つ） |
 | `infra/common` | VPC、RDS、踏み台 | 使わないとき |
 | `infra/individual` | CloudFront、ACM、Route53、内部 ALB、ECR、ECS、Cognito のアプリクライアント、GitHub Actions 用のロール、EventBridge Scheduler（バッチの定期実行） | 使わないとき |
@@ -167,7 +167,14 @@ WHERE user_id = (SELECT id FROM users WHERE sub = '<sub>')
 
 Terraform 1.17 系と AWS プロバイダ 6 系を使います。どのディレクトリも、`env/staging` で `terraform init` と `terraform apply` を実行します。
 
-1. `infra/bootstrap`（最初の一度だけ。state はこの PC のファイルに置かれるので消さない）
+1. `infra/bootstrap`（最初の一度だけ。state はこの PC のファイルに置かれるので消さない）。続けて、CI 用のロールの ARN を GitHub に登録する
+
+   ```powershell
+   gh variable set AWS_CI_ROLE_ARN -R sukunahikona/go-sample-app-v1 --body (terraform -chdir=infra/bootstrap/env/staging output -raw github_actions_ci_role_arn)
+   ```
+
+   CI と Deploy は、このロールで ECR Public にログインしてベースイメージを取得します。登録していないときと、フォークからの PR は、匿名で取得します。
+
 2. `infra/auth` と `infra/common`
 3. テーブルと、アプリ用の DB ユーザーを作る。タスクのサンプルデータ 5 件も入る（下の「staging の DB に PC から接続する」でトンネルを張ってから、リポジトリの直下で実行。`psql` のパスワードは、そこの手順 2 の値）。最初の管理者は「ユーザーとロール」の手順で用意する
 

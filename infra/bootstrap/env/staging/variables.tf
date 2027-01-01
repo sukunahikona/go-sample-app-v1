@@ -11,3 +11,13 @@ variable "base" {
 variable "deletion_protection" {
   type = bool
 }
+
+# CI 用ロールを引き受けられる GitHub のリポジトリ。
+variable "github" {
+  type = object({
+    org     = string
+    org_id  = string
+    repo    = string
+    repo_id = string
+  })
+}

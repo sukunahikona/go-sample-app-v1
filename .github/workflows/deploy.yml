@@ -18,6 +18,10 @@ jobs:
   # テストとビルドが通らなければ、デプロイしない。
   test:
     uses: ./.github/workflows/ci.yml
+    # ci.yml が OIDC で認証するので、呼び出す側でも許可する。
+    permissions:
+      contents: read
+      id-token: write
 
   deploy:
     needs: test
@@ -31,6 +35,21 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
+
+      # ベースイメージを取得するために、CI と同じロールで ECR Public にログインする。
+      # docker のログインは、このあとデプロイ用のロールに切り替えても残る。
+      - name: AWS 認証（ECR Public 用）
+        if: vars.AWS_CI_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: ECR Public ログイン
+        if: vars.AWS_CI_ROLE_ARN != ''
+        uses: aws-actions/amazon-ecr-login@v2
+        with:
+          registry-type: public
 
       # ロールの ARN は、Repository variables の AWS_ROLE_ARN に登録する
       # （値は infra/individual の出力 github_actions_role_arn）。

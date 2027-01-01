@@ -8,3 +8,4 @@ docker-compose.yml
 Dockerfile
 node_modules/
 static/css/app.css
+.env

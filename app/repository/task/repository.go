@@ -1,3 +1,4 @@
+// Package task はタスクを DB で読み書きする。
 package task
 
 import (
@@ -15,15 +16,15 @@ import (
 // タスクのロックとぶつからないようにする。
 const taskLockSpace = 1
 
-type DAO struct {
+type Repository struct {
 	db *sqlx.DB
 }
 
-func NewDAO(db *sqlx.DB) *DAO {
-	return &DAO{db: db}
+func NewRepository(db *sqlx.DB) *Repository {
+	return &Repository{db: db}
 }
 
-func (d *DAO) FindAll(ctx context.Context) ([]model.Task, error) {
+func (d *Repository) FindAll(ctx context.Context) ([]model.Task, error) {
 	var tasks []model.Task
 	const query = `SELECT id, title, assignee, status, due_date, created_time, updated_time
 		FROM tasks ORDER BY id`
@@ -33,7 +34,7 @@ func (d *DAO) FindAll(ctx context.Context) ([]model.Task, error) {
 	return tasks, nil
 }
 
-func (d *DAO) FindByID(ctx context.Context, id int) (model.Task, error) {
+func (d *Repository) FindByID(ctx context.Context, id int) (model.Task, error) {
 	var t model.Task
 	const query = `SELECT id, title, assignee, status, due_date, created_time, updated_time
 		FROM tasks WHERE id = $1`
@@ -44,7 +45,7 @@ func (d *DAO) FindByID(ctx context.Context, id int) (model.Task, error) {
 	return t, err
 }
 
-func (d *DAO) Create(ctx context.Context, t model.Task) error {
+func (d *Repository) Create(ctx context.Context, t model.Task) error {
 	const query = `INSERT INTO tasks (title, assignee, status, due_date)
 		VALUES (:title, :assignee, :status, :due_date)`
 	_, err := d.db.NamedExecContext(ctx, query, t)
@@ -53,7 +54,7 @@ func (d *DAO) Create(ctx context.Context, t model.Task) error {
 
 // Update は、t.UpdatedTime の時点から行が変わっていない場合だけ保存する。
 // advisory lock により、タスクごとに確認と更新をひとまとまりにする。
-func (d *DAO) Update(ctx context.Context, t model.Task) error {
+func (d *Repository) Update(ctx context.Context, t model.Task) error {
 	tx, err := d.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err

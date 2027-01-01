@@ -8,14 +8,13 @@ import (
 	"net/http"
 	"strconv"
 
+	"go-sample-app-v1/controllers/base"
 	model "go-sample-app-v1/models/task"
 	service "go-sample-app-v1/services/task"
-
-	"github.com/beego/beego/v2/server/web"
 )
 
 type Controller struct {
-	web.Controller
+	base.Controller
 	TaskService *service.Service
 }
 

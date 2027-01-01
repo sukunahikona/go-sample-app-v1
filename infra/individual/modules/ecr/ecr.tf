@@ -11,8 +11,8 @@ resource "aws_ecr_repository" "app" {
   # CI が latest を上書きする。
   image_tag_mutability = "MUTABLE"
 
-  # イメージが残っていても destroy で削除される。
-  force_delete = true
+  # 削除保護がなければ、イメージが残っていても destroy で削除される。
+  force_delete = !var.deletion_protection
 
   image_scanning_configuration {
     scan_on_push = true
@@ -48,4 +48,9 @@ output "repository_url" {
 
 output "repository_arn" {
   value = aws_ecr_repository.app.arn
+}
+
+# true にすると、イメージのあるリポジトリを削除できなくする。
+variable "deletion_protection" {
+  type = bool
 }

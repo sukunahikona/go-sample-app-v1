@@ -10,9 +10,19 @@
 	<header class="border-b border-slate-200 bg-white">
 		<div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-3">
 			<a class="text-lg font-bold text-slate-800 hover:no-underline" href="/dashboard">go-sample-app-v1</a>
-			<nav class="flex gap-4 text-sm">
+			<nav class="flex flex-wrap items-center gap-4 text-sm">
+				{{if .User}}
 				<a href="/dashboard">ダッシュボード</a>
 				<a href="/tasks/new">タスクを登録</a>
+				{{if .User.Admin}}<a href="/users">ユーザー</a>{{end}}
+				<span class="text-slate-500">{{.User.Email}}</span>
+				<form method="post" action="/logout">
+					{{.XSRF}}
+					<button type="submit" class="link">ログアウト</button>
+				</form>
+				{{else}}
+				<a href="/login">ログイン</a>
+				{{end}}
 			</nav>
 		</div>
 	</header>

@@ -1,5 +1,5 @@
-# ../（staging）の Terraform state を置く S3 バケットを作成する。
-# 親ディレクトリで terraform init する前に、一度だけ apply する。
+# 全層（auth、common、individual）の Terraform state を置く S3 バケットを作成する。
+# ほかの層で terraform init する前に、一度だけ apply する。
 
 locals {
   bucket_name = "${var.base.project_id}-tfstate-${var.base.environment}"
@@ -8,8 +8,8 @@ locals {
 resource "aws_s3_bucket" "tfstate" {
   bucket = local.bucket_name
 
-  # 中身（state）があっても、destroy やバケットの作り直しで削除される。
-  force_destroy = true
+  # 削除保護がなければ、中身（state）があっても destroy やバケットの作り直しで削除される。
+  force_destroy = !var.deletion_protection
 
   tags = {
     Name = local.bucket_name

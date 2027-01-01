@@ -33,6 +33,26 @@
       {
         "name": "DB_SSLMODE",
         "value": "verify-full"
+      },
+      {
+        "name": "APP_URL",
+        "value": "${auth.app_url}"
+      },
+      {
+        "name": "AWS_REGION",
+        "value": "${region}"
+      },
+      {
+        "name": "COGNITO_USER_POOL_ID",
+        "value": "${auth.user_pool_id}"
+      },
+      {
+        "name": "COGNITO_CLIENT_ID",
+        "value": "${auth.client_id}"
+      },
+      {
+        "name": "COGNITO_DOMAIN_URL",
+        "value": "${auth.domain_url}"
       }
     ],
     "secrets": [
@@ -47,6 +67,14 @@
       {
         "name": "XSRF_KEY",
         "valueFrom": "${xsrf_secret_arn}"
+      },
+      {
+        "name": "SESSION_KEY",
+        "valueFrom": "${session_secret_arn}"
+      },
+      {
+        "name": "COGNITO_CLIENT_SECRET",
+        "valueFrom": "${auth.client_secret_arn}"
       }
     ],
     "logConfiguration": {

@@ -40,3 +40,8 @@ variable "cloudwatch_access_logs" {
     retention_days = number
   })
 }
+
+# true にすると、中身のあるバケットを削除できなくする。
+variable "deletion_protection" {
+  type = bool
+}

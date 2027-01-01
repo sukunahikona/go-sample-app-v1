@@ -1,9 +1,11 @@
 name: CI
 
-# テストとビルド。push と PR のたびに実行する。
+# テストとビルド。PR と、main への push のたびに実行する。
 # deploy.yml からも、デプロイ前の確認として呼び出す。
 on:
+  # PR のブランチへの push で 2 回走らないように、push は main だけにする。
   push:
+    branches: [main]
   pull_request:
   workflow_call:
 
@@ -13,6 +15,12 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # フォークからの PR は OIDC で認証できないので、匿名で取得する。ロールを登録していないときも同じ。
+      ECR_PUBLIC_LOGIN: ${{ vars.AWS_CI_ROLE_ARN != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     defaults:
       run:
         working-directory: app
@@ -35,6 +43,22 @@ jobs:
       - run: go vet ./...
 
       - run: go test ./...
+
+      # ベースイメージ（public.ecr.aws）の取得を、匿名の上限にかからないようにする。
+      # ロールの ARN は infra/bootstrap の出力 github_actions_ci_role_arn。
+      - name: AWS 認証（OIDC）
+        if: env.ECR_PUBLIC_LOGIN == 'true'
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
+          # ECR Public のログインは us-east-1 だけで使える。
+          aws-region: us-east-1
+
+      - name: ECR Public ログイン
+        if: env.ECR_PUBLIC_LOGIN == 'true'
+        uses: aws-actions/amazon-ecr-login@v2
+        with:
+          registry-type: public
 
       - name: Docker イメージのビルド
         run: docker build .

@@ -18,6 +18,11 @@ output "db_master_secret_arn" {
   value = module.rds.master_secret_arn
 }
 
+# アプリが DB に接続するときに使う。
+output "db_app_secret_arn" {
+  value = module.rds.app_secret_arn
+}
+
 output "db_client_security_group_id" {
   value = module.rds.client_security_group_id
 }

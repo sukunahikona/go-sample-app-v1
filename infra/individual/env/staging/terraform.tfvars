@@ -5,6 +5,10 @@ base = {
   aws_region  = "ap-northeast-1"
 }
 
+# 削除保護は本番だけ true にする。true の間は ALB、ECR、S3（ログ、静的ファイル）を destroy できない
+# （false にして apply してから destroy する）。
+deletion_protection = false
+
 cloudfront = {
   zone_name   = "sukunahikona.org"
   domain_name = "go-sample.sukunahikona.org"
@@ -41,3 +45,6 @@ github = {
   repo    = "go-sample-app-v1"
   repo_id = "1511827842"
 }
+
+# ログインを保つ時間。アプリ側の上限（24 時間）より長くしても延びない。
+refresh_token_hours = 24

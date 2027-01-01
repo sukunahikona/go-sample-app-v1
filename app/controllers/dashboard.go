@@ -3,13 +3,12 @@ package controllers
 import (
 	"log"
 
+	"go-sample-app-v1/controllers/base"
 	taskservice "go-sample-app-v1/services/task"
-
-	"github.com/beego/beego/v2/server/web"
 )
 
 type DashboardController struct {
-	web.Controller
+	base.Controller
 	TaskService *taskservice.Service
 }
 

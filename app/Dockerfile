@@ -11,7 +11,7 @@ COPY assets ./assets
 COPY views ./views
 RUN npm run build:css
 
-FROM public.ecr.aws/docker/library/golang:1.24-alpine AS builder
+FROM public.ecr.aws/docker/library/golang:1.27-alpine AS builder
 WORKDIR /app
 
 COPY go.mod go.sum ./

@@ -51,3 +51,13 @@ variable "github" {
     repo_id = string
   })
 }
+
+# 削除保護。本番だけ true にする。
+variable "deletion_protection" {
+  type = bool
+}
+
+# 公開アプリのクライアントで、ログインを保つ時間（リフレッシュトークンの有効期間）。
+variable "refresh_token_hours" {
+  type = number
+}

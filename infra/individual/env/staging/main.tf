@@ -1,5 +1,5 @@
-# アプリ単位のリソース。VPC と RDS は common で作成し、その state から値を読む。
-# そのため、先に common を apply しておく。
+# アプリ単位のリソース。VPC と RDS は common、Cognito は auth で作成し、それぞれの state から値を読む。
+# そのため、先に bootstrap、common、auth を apply しておく。
 data "terraform_remote_state" "common" {
   backend = "s3"
 
@@ -10,14 +10,26 @@ data "terraform_remote_state" "common" {
   }
 }
 
+data "terraform_remote_state" "auth" {
+  backend = "s3"
+
+  config = {
+    bucket = "go-sample-tfstate-staging"
+    key    = "auth/staging/terraform.tfstate"
+    region = "ap-northeast-1"
+  }
+}
+
 locals {
   common = data.terraform_remote_state.common.outputs
+  auth   = data.terraform_remote_state.auth.outputs
 }
 
 module "ecr" {
   source = "../../modules/ecr"
 
-  base = var.base
+  base                = var.base
+  deletion_protection = var.deletion_protection
 }
 
 module "alb" {
@@ -30,6 +42,7 @@ module "alb" {
   container_port         = var.ecs.container_port
   task_security_group_id = module.ecs.task_security_group_id
   cloudwatch_access_logs = var.cloudwatch_access_logs
+  deletion_protection    = var.deletion_protection
 }
 
 module "cloudfront" {
@@ -47,6 +60,17 @@ module "cloudfront" {
   log_bucket_arn = module.alb.log_bucket_arn
 
   cloudwatch_access_logs = var.cloudwatch_access_logs
+  deletion_protection    = var.deletion_protection
+}
+
+module "cognito_client" {
+  source = "../../modules/cognito_client"
+
+  base         = var.base
+  user_pool_id = local.auth.cognito_user_pool_id
+  app_url      = "https://${var.cloudfront.domain_name}"
+
+  refresh_token_hours = var.refresh_token_hours
 }
 
 module "ecs" {
@@ -62,7 +86,16 @@ module "ecs" {
   db_client_security_group_id = local.common.db_client_security_group_id
   db_host                     = local.common.db_primary_address
   db_name                     = local.common.db_name
-  db_secret_arn               = local.common.db_master_secret_arn
+  db_secret_arn               = local.common.db_app_secret_arn
+
+  auth = {
+    app_url           = "https://${var.cloudfront.domain_name}"
+    user_pool_id      = local.auth.cognito_user_pool_id
+    user_pool_arn     = local.auth.cognito_user_pool_arn
+    domain_url        = local.auth.cognito_domain_url
+    client_id         = module.cognito_client.client_id
+    client_secret_arn = module.cognito_client.client_secret_arn
+  }
 }
 
 module "github_oidc" {

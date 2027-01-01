@@ -5,13 +5,14 @@
 #          └─ タスク（タスク定義をもとに起動するコンテナ）
 #               ├─ イメージ     : ECR
 #               ├─ 環境変数     : tasks/app.json.tpl
-#               ├─ シークレット : Secrets Manager（DB のユーザーとパスワード、XSRF の鍵）
+#               ├─ シークレット : Secrets Manager（DB の認証情報、XSRF と Cookie の鍵、Cognito）
 #               └─ ログ         : CloudWatch Logs
 #
 # resource の一覧（ファイル別）
-#   ecs.tf             : XSRF の鍵、ロググループ、クラスタ、タスク定義、サービス
+#   ecs.tf             : XSRF と Cookie の鍵、ロググループ、クラスタ、タスク定義、サービス
 #   iam.tf             : タスク実行ロールと権限
 #   sg.tf              : タスクのセキュリティグループ
+#   scheduler.tf       : 期限切れのセッションを削除するバッチの定期実行
 #   tasks/app.json.tpl : コンテナの定義
 
 locals {
@@ -39,6 +40,28 @@ resource "aws_secretsmanager_secret" "xsrf" {
 resource "aws_secretsmanager_secret_version" "xsrf" {
   secret_id                = aws_secretsmanager_secret.xsrf.id
   secret_string_wo         = ephemeral.random_password.xsrf.result
+  secret_string_wo_version = 1
+}
+
+# ============================================================
+# ログイン状態の Cookie の署名と暗号化に使う鍵（Secrets Manager）
+# ============================================================
+ephemeral "random_password" "session" {
+  length  = 48
+  special = false
+}
+
+resource "aws_secretsmanager_secret" "session" {
+  name_prefix = "${local.name_prefix}-session-"
+
+  tags = {
+    Name = "${local.name_prefix}-session"
+  }
+}
+
+resource "aws_secretsmanager_secret_version" "session" {
+  secret_id                = aws_secretsmanager_secret.session.id
+  secret_string_wo         = ephemeral.random_password.session.result
   secret_string_wo_version = 1
 }
 
@@ -71,6 +94,7 @@ resource "aws_ecs_task_definition" "app" {
   cpu                      = var.ecs.cpu
   memory                   = var.ecs.memory
   execution_role_arn       = aws_iam_role.execution.arn
+  task_role_arn            = aws_iam_role.task.arn
 
   # CI（GitHub Actions）でビルドするイメージに合わせる。
   runtime_platform {
@@ -87,11 +111,17 @@ resource "aws_ecs_task_definition" "app" {
     db_name         = var.db_name
     db_secret_arn   = var.db_secret_arn
     xsrf_secret_arn = aws_secretsmanager_secret.xsrf.arn
-    log_group_name  = aws_cloudwatch_log_group.app.name
-    region          = var.base.aws_region
+
+    session_secret_arn = aws_secretsmanager_secret.session.arn
+    auth               = var.auth
+    log_group_name     = aws_cloudwatch_log_group.app.name
+    region             = var.base.aws_region
   })
 
-  depends_on = [aws_secretsmanager_secret_version.xsrf]
+  depends_on = [
+    aws_secretsmanager_secret_version.xsrf,
+    aws_secretsmanager_secret_version.session,
+  ]
 }
 
 # ============================================================

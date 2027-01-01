@@ -1,9 +1,11 @@
 name: CI
 
-# テストとビルド。push と PR のたびに実行する。
+# テストとビルド。PR と、main への push のたびに実行する。
 # deploy.yml からも、デプロイ前の確認として呼び出す。
 on:
+  # PR のブランチへの push で 2 回走らないように、push は main だけにする。
   push:
+    branches: [main]
   pull_request:
   workflow_call:
 

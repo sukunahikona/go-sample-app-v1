@@ -8,7 +8,9 @@ permissions:
   contents: read
 
 env:
-  AWS_REGION: ap-northeast-1
+  # AWS_REGION という名前にしない。ECR Public 用の認証（us-east-1）が同じ名前の環境変数を上書きし、
+  # そのあとの ${{ env.AWS_REGION }} も us-east-1 になるため。
+  DEPLOY_REGION: ap-northeast-1
   # infra/individual で作るリソースの名前と合わせる。
   ECR_REPOSITORY: go-sample-staging-app
   ECS_CLUSTER: go-sample-staging-cluster
@@ -57,7 +59,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
+          aws-region: ${{ env.DEPLOY_REGION }}
 
       - name: ECR ログイン
         id: ecr

@@ -76,9 +76,10 @@ func (s *Service) RolesOf(ctx context.Context, sub string) ([]string, error) {
 	return s.store.RolesOf(ctx, sub)
 }
 
-// List はユーザーの一覧を返す。メールアドレスと状態は Cognito、ロールと個人情報は DB のもの。
+// List は DB の users にいるユーザーの一覧を返す。メールアドレスと状態は Cognito、ロールと個人情報は DB のもの。
+// Cognito にいるだけで users にいない人は含めない。
 func (s *Service) List(ctx context.Context) ([]model.Account, error) {
-	accounts, err := s.directory.List(ctx)
+	all, err := s.directory.List(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
 	}
@@ -90,28 +91,29 @@ func (s *Service) List(ctx context.Context) ([]model.Account, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list profiles: %w", err)
 	}
-	for i := range accounts {
-		accounts[i].Admin = slices.Contains(subs, accounts[i].Sub)
-		accounts[i].Profile, accounts[i].Registered = profiles[accounts[i].Sub]
+	var accounts []model.Account
+	for _, a := range all {
+		profile, registered := profiles[a.Sub]
+		if !registered {
+			continue
+		}
+		a.Profile, a.Admin = profile, slices.Contains(subs, a.Sub)
+		accounts = append(accounts, a)
 	}
 	return accounts, nil
 }
 
-// Find は編集するユーザーを、個人情報と一緒に返す。
+// Find は編集するユーザーを、個人情報と一緒に返す。users にいなければ ErrNotFound を返す。
 func (s *Service) Find(ctx context.Context, sub string) (model.Account, error) {
+	profile, err := s.store.ProfileOf(ctx, sub)
+	if err != nil {
+		return model.Account{}, fmt.Errorf("read profile of %s: %w", sub, err)
+	}
 	account, err := s.directory.Find(ctx, sub)
 	if err != nil {
 		return model.Account{}, fmt.Errorf("find user: %w", err)
 	}
-	profile, err := s.store.ProfileOf(ctx, sub)
-	switch {
-	case errors.Is(err, model.ErrNotFound):
-		// users にいない。画面から登録できる。
-	case err != nil:
-		return model.Account{}, fmt.Errorf("read profile of %s: %w", sub, err)
-	default:
-		account.Profile, account.Registered = profile, true
-	}
+	account.Profile = profile
 	return account, nil
 }
 
@@ -130,13 +132,13 @@ func (s *Service) Create(ctx context.Context, email string, admin bool, profile 
 
 	sub, err := s.directory.Create(ctx, email)
 	if errors.Is(err, model.ErrExists) {
-		return ValidationErrors{"Email": "このメールアドレスは Cognito に作成済みです。一覧で「未登録」なら、その行の「登録」から追加できます"}
+		return ValidationErrors{"Email": "このメールアドレスは Cognito に登録済みのため、追加できません"}
 	}
 	if err != nil {
 		return fmt.Errorf("create user: %w", err)
 	}
-	// ここから先で失敗すると、Cognito のユーザーだけが残る。users にいなければログインできないので、
-	// 一覧の「登録」から追加し直す。ロールは、ログの sub を使って DB に手で登録する。
+	// ここから先で失敗すると、Cognito のユーザーだけが残り、画面からは追加し直せない。
+	// ログの sub を使って、DB の users（と必要ならロール）に手で登録する。
 	if err := s.Register(ctx, sub); err != nil {
 		return err
 	}
@@ -154,18 +156,14 @@ func (s *Service) Create(ctx context.Context, email string, admin bool, profile 
 	return nil
 }
 
-// UpdateProfile は個人情報を保存する。users にいないユーザーは、ここで登録する。
+// UpdateProfile は個人情報を保存する。users にいなければ ErrNotFound を返す。
 func (s *Service) UpdateProfile(ctx context.Context, sub string, profile model.Profile) error {
 	profile, invalid := checkProfile(profile)
 	if len(invalid) > 0 {
 		return invalid
 	}
-	// Cognito にいないユーザーの行は作らない。
-	if _, err := s.directory.Find(ctx, sub); err != nil {
-		return fmt.Errorf("find user: %w", err)
-	}
-	if err := s.Register(ctx, sub); err != nil {
-		return err
+	if _, err := s.store.ProfileOf(ctx, sub); err != nil {
+		return fmt.Errorf("read profile of %s: %w", sub, err)
 	}
 	if err := s.store.SaveProfile(ctx, sub, profile); err != nil {
 		return fmt.Errorf("save profile of %s: %w", sub, err)

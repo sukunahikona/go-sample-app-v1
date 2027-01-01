@@ -1,6 +1,5 @@
 <h1>{{.Title}}</h1>
 <p class="mb-4">{{.Account.Email}}</p>
-{{if not .Account.Registered}}<p class="alert">このアプリには未登録です。登録すると、ログインできるようになります。</p>{{end}}
 <form class="max-w-md" method="post" action="/users/{{.Account.Sub}}">
 	{{.XSRF}}
 	<div class="mb-4">
@@ -14,7 +13,7 @@
 		{{with .Errors.Address}}<span class="error">{{.}}</span>{{end}}
 	</div>
 	<div class="flex items-center gap-4">
-		<button type="submit" class="btn">{{if .Account.Registered}}保存{{else}}登録{{end}}</button>
+		<button type="submit" class="btn">保存</button>
 		<a href="/users">戻る</a>
 	</div>
 </form>

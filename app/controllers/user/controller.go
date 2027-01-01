@@ -53,7 +53,7 @@ func (c *Controller) Create() {
 	}
 }
 
-// Edit は個人情報の編集フォームを表示する。users にいないユーザーには、登録のフォームになる。
+// Edit は個人情報の編集フォームを表示する。users にいないユーザーは 404 になる。
 func (c *Controller) Edit() {
 	account := c.find()
 	c.renderForm(account, account.Profile, nil)
@@ -117,9 +117,6 @@ func (c *Controller) renderList(email string, admin bool, profile model.Profile,
 
 func (c *Controller) renderForm(account model.Account, profile model.Profile, errs userservice.ValidationErrors) {
 	c.Data["Title"] = "ユーザーの編集"
-	if !account.Registered {
-		c.Data["Title"] = "ユーザーの登録"
-	}
 	c.Data["Account"] = account
 	c.Data["Profile"] = profile
 	c.Data["Errors"] = errs

@@ -39,9 +39,9 @@
 				<td>{{.Name}}</td>
 				<td>{{.Address}}</td>
 				<td>{{if .Sysadmin}}システム管理者{{else if .Admin}}管理者{{else}}一般{{end}}</td>
-				<td>{{if and (not .Registered) (not .Sysadmin)}}未登録（ログイン不可）{{else if not .Enabled}}無効{{else if eq .Status "CONFIRMED"}}利用中{{else if eq .Status "FORCE_CHANGE_PASSWORD"}}初回ログイン前{{else}}{{.Status}}{{end}}</td>
+				<td>{{if not .Enabled}}無効{{else if eq .Status "CONFIRMED"}}利用中{{else if eq .Status "FORCE_CHANGE_PASSWORD"}}初回ログイン前{{else}}{{.Status}}{{end}}</td>
 				<td>{{.CreatedTime.Format "2006-01-02"}}</td>
-				<td><a href="/users/{{.Sub}}/edit">{{if .Registered}}編集{{else}}登録{{end}}</a></td>
+				<td><a href="/users/{{.Sub}}/edit">編集</a></td>
 			</tr>
 		{{else}}
 			<tr><td colspan="7">ユーザーはいません</td></tr>

@@ -159,7 +159,7 @@ WHERE user_id = (SELECT id FROM users WHERE sub = '<sub>')
 | `infra/bootstrap` | state 用の S3、GitHub の OIDC プロバイダ、CI 用のロール | 消さない |
 | `infra/auth` | Cognito（ユーザープール、`sysadmin` グループ、ログイン画面（Managed Login、日本語）のドメイン、手元の開発用クライアント） | 消さない（ユーザー情報を持つ） |
 | `infra/common` | VPC、RDS、踏み台 | 使わないとき |
-| `infra/individual` | CloudFront、ACM、Route53、内部 ALB、ECR、ECS、Cognito のアプリクライアント、GitHub Actions 用のロール、EventBridge Scheduler（バッチの定期実行） | 使わないとき |
+| `infra/individual` | CloudFront、WAF、ACM、Route53、内部 ALB、ECR、ECS、Athena のテーブル、Cognito のアプリクライアント、GitHub Actions 用のロール、EventBridge Scheduler（バッチの定期実行） | 使わないとき |
 
 `individual` は `common` と `auth` の state を読みます。ほかの層どうしは依存しません。
 
@@ -216,6 +216,26 @@ aws s3 cp sample.png s3://go-sample-staging-s3-static/s3-static/sample.png
 |---|---|---|
 | ALB | `go-sample-staging-alb-access-logs` | 東京（ap-northeast-1） |
 | CloudFront | `go-sample-staging-cloudfront-access-logs` | バージニア北部（us-east-1） |
+
+S3 への反映は数分遅れます（ALB は 5 分ごと）。
+
+### WAF
+
+CloudFront に WAF（`modules/waf`）を付けています。設定は `terraform.tfvars` の `waf` です。
+
+- **拒否**：`allowed_countries`（日本）以外からのアクセス、不審な IP、同じ IP からの大量アクセス、一般的な攻撃、既知の脆弱性を狙う入力
+- **記録だけ**：VPN やプロキシの IP、SQL インジェクション、Linux のファイルを狙う入力、上限より低い回数での大量アクセス
+
+拒否と記録に当たったリクエストは、us-east-1 のロググループ `aws-waf-logs-go-sample-staging-cloudfront` に 7 日間残ります（Cookie の値は伏せます）。Logs Insights では、次のように調べます。
+
+```
+fields @timestamp, action, terminatingRuleId, nonTerminatingMatchingRules.0.ruleId, httpRequest.clientIp, httpRequest.uri
+| sort @timestamp desc
+```
+
+### Athena でアクセスログを調べる
+
+東京の Athena で、ワークグループ `go-sample-staging-logs`、データベース `go_sample_staging_logs` を選びます。テーブルは `alb_access_logs` と `cloudfront_access_logs` で、「保存したクエリ」によく使うものがあります。日付は `day` 列（UTC、`yyyy/MM/dd`）で絞ります。
 
 ### 削除
 

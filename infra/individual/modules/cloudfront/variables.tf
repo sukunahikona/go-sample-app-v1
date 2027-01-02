@@ -22,6 +22,11 @@ variable "cloudfront" {
   })
 }
 
+# ディストリビューションに付ける WAF（modules/waf で作る）。
+variable "web_acl_arn" {
+  type = string
+}
+
 variable "alb_arn" {
   type = string
 }

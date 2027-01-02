@@ -43,6 +43,19 @@ module "alb" {
   task_security_group_id = module.ecs.task_security_group_id
   cloudwatch_access_logs = var.cloudwatch_access_logs
   deletion_protection    = var.deletion_protection
+  # CloudFront が付けるのと同じ値を渡す。
+  custom_headers = var.cloudfront.custom_headers
+}
+
+module "waf" {
+  source = "../../modules/waf"
+
+  providers = {
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  base = var.base
+  waf  = var.waf
 }
 
 module "cloudfront" {
@@ -55,6 +68,7 @@ module "cloudfront" {
 
   base           = var.base
   cloudfront     = var.cloudfront
+  web_acl_arn    = module.waf.web_acl_arn
   alb_arn        = module.alb.alb_arn
   alb_dns_name   = module.alb.alb_dns_name
   log_bucket_arn = module.alb.log_bucket_arn
@@ -105,4 +119,13 @@ module "github_oidc" {
   github             = var.github
   ecr_repository_arn = module.ecr.repository_arn
   ecs_service_arn    = module.ecs.service_arn
+}
+
+# アクセスログ（ALB、CloudFront）を調べる Athena のテーブル。
+module "athena" {
+  source = "../../modules/athena"
+
+  base               = var.base
+  log_bucket_name    = module.alb.log_bucket_name
+  log_retention_days = var.alb.log_retention_days
 }

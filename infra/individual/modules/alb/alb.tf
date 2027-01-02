@@ -71,13 +71,46 @@ resource "aws_lb_target_group" "app" {
 # リスナー（受け付けるポートと、転送のルール）
 # ============================================================
 # CloudFront と ALB の間は VPC 内の通信なので HTTP にする。
+#
+#   リクエスト ──> ルール 1（CloudFront が付けるヘッダが一致）──> ターゲットグループへ転送
+#             └──> どれにも一致しない（デフォルト）          ──> 403
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn
   port              = 80
   protocol          = "HTTP"
 
+  # どのルールにも一致しないリクエストは拒否する。
   default_action {
+    type = "fixed-response"
+
+    fixed_response {
+      content_type = "text/plain"
+      message_body = "Forbidden"
+      status_code  = "403"
+    }
+  }
+}
+
+# CloudFront が付けるヘッダ（cloudfront.custom_headers）があるリクエストだけを、アプリに転送する。
+# ヘルスチェックは ALB からタスクに直接届くので、このルールの影響を受けない。
+resource "aws_lb_listener_rule" "from_cloudfront" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 1
+
+  action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.app.arn
+  }
+
+  # ヘッダが複数あれば、すべて一致することが条件になる。
+  dynamic "condition" {
+    for_each = var.custom_headers
+
+    content {
+      http_header {
+        http_header_name = condition.key
+        values           = [condition.value]
+      }
+    }
   }
 }

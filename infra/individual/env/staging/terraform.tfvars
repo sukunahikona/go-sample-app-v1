@@ -18,6 +18,16 @@ cloudfront = {
   }
 }
 
+# CloudFront の WAF。許可した国以外は常に拒否する。
+# block = false にすると、ほかの拒否ルール（不審な IP、回数制限、一般的な攻撃）も記録だけになる。
+waf = {
+  block              = true
+  allowed_countries  = ["JP"]
+  rate_limit         = 1000 # 同じ IP から 5 分間に受け付けるリクエスト数
+  rate_watch_limit   = 300  # これを超えたら記録する（止めない）
+  log_retention_days = 7    # 拒否と記録のログ（CloudWatch Logs）を残す日数
+}
+
 alb = {
   health_check_path  = "/"
   log_retention_days = 90

@@ -16,6 +16,16 @@ variable "cloudfront" {
   })
 }
 
+variable "waf" {
+  type = object({
+    block              = bool
+    allowed_countries  = list(string)
+    rate_limit         = number
+    rate_watch_limit   = number
+    log_retention_days = number
+  })
+}
+
 variable "alb" {
   type = object({
     health_check_path  = string

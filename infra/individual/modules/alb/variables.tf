@@ -24,6 +24,11 @@ variable "container_port" {
   type = number
 }
 
+# CloudFront がオリジンへのリクエストに付けるヘッダ。これがないリクエストは拒否する。
+variable "custom_headers" {
+  type = map(string)
+}
+
 variable "task_security_group_id" {
   type = string
 }

@@ -10,10 +10,10 @@ output "security_group_id" {
   value = aws_security_group.alb.id
 }
 
-# ECS サービスは、リスナーに紐づいた後のターゲットグループしか使えない。
+# ECS サービスは、リスナー（のルール）に紐づいた後のターゲットグループしか使えない。
 output "target_group_arn" {
   value      = aws_lb_target_group.app.arn
-  depends_on = [aws_lb_listener.http]
+  depends_on = [aws_lb_listener_rule.from_cloudfront]
 }
 
 output "log_bucket_name" {

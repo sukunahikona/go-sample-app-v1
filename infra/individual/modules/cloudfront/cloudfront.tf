@@ -66,6 +66,7 @@ resource "aws_cloudfront_distribution" "this" {
   aliases         = [var.cloudfront.domain_name]
   price_class     = "PriceClass_200"
   http_version    = "http2and3"
+  web_acl_id      = var.web_acl_arn # WAF（国の制限もここで行う）
 
   # ---------- オリジン "alb": アプリ（内部 ALB） ----------
   origin {

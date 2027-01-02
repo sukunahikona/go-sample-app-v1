@@ -57,14 +57,12 @@ type Profile struct {
 	Address string `db:"address"`
 }
 
-// Account はユーザープールに登録されているユーザー。
+// Account はユーザー管理の画面で扱うユーザー。
 type Account struct {
 	// Profile は DB から読む。
 	Profile
-	// Registered は DB の users にいるか。いない人は、認証できてもログインできない。
-	Registered bool
-	Sub        string
-	Email      string
+	Sub   string
+	Email string
 	// Status は CONFIRMED（利用中）、FORCE_CHANGE_PASSWORD（初回ログイン前）など。
 	Status      string
 	Enabled     bool

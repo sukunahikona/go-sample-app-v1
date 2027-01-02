@@ -159,11 +159,21 @@ func TestList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if accounts[0].Admin || !accounts[1].Admin || accounts[0].Name != "山田" || accounts[1].Name != "" {
+	// users にいない "2" は含めない。
+	if len(accounts) != 1 || accounts[0].Sub != "1" || accounts[0].Admin || accounts[0].Name != "山田" {
 		t.Errorf("got %+v", accounts)
 	}
-	if !accounts[0].Registered || accounts[1].Registered {
-		t.Errorf("registered: got %+v", accounts)
+}
+
+func TestFind(t *testing.T) {
+	d := &fakeDirectory{accounts: []model.Account{{Sub: "1"}, {Sub: "2"}}}
+	s := NewService(d, &fakeStore{profiles: map[string]model.Profile{"1": {Name: "山田"}}})
+	if account, err := s.Find(context.Background(), "1"); err != nil || account.Name != "山田" {
+		t.Errorf("got %+v, %v", account, err)
+	}
+	// Cognito にいても、users にいなければ扱わない。
+	if _, err := s.Find(context.Background(), "2"); !errors.Is(err, model.ErrNotFound) {
+		t.Errorf("got %v", err)
 	}
 }
 
@@ -187,19 +197,17 @@ func TestAdmit(t *testing.T) {
 }
 
 func TestUpdateProfile(t *testing.T) {
-	d := &fakeDirectory{accounts: []model.Account{{Sub: "1"}}}
-	s := &fakeStore{}
-	if err := NewService(d, s).UpdateProfile(context.Background(), "1", model.Profile{Name: " 山田 "}); err != nil {
+	s := &fakeStore{profiles: map[string]model.Profile{"1": {}}}
+	if err := NewService(&fakeDirectory{}, s).UpdateProfile(context.Background(), "1", model.Profile{Name: " 山田 "}); err != nil {
 		t.Fatal(err)
 	}
-	if s.saved["1"].Name != "山田" || !slices.Equal(s.registered, []string{"1"}) {
+	if s.saved["1"].Name != "山田" || len(s.registered) != 0 {
 		t.Errorf("got %+v, %v", s.saved, s.registered)
 	}
 
-	// Cognito にいないユーザーは保存しない。
-	s = &fakeStore{}
-	err := NewService(d, s).UpdateProfile(context.Background(), "2", model.Profile{Name: "山田"})
-	if !errors.Is(err, model.ErrNotFound) || len(s.registered) != 0 || len(s.saved) != 0 {
+	// users にいないユーザーは、登録も保存もしない。
+	err := NewService(&fakeDirectory{}, s).UpdateProfile(context.Background(), "2", model.Profile{Name: "山田"})
+	if !errors.Is(err, model.ErrNotFound) || len(s.registered) != 0 || len(s.saved) != 1 {
 		t.Errorf("got %v, %v, %v", err, s.registered, s.saved)
 	}
 }
